@@ -1207,7 +1207,7 @@ void test_skin_page() {
     check(boot.find("stableSince") != std::string::npos, "boot script no longer waits for the library grid to finish its first pass");
     check(boot.find("wantsPlayer") != std::string::npos, "boot script no longer inserts the player on the Steam window");
     check(boot.find("win.__doomnetStore = window.__doomnetStore") != std::string::npos, "the Steam window does not receive the Store record, so an installed skin is shown as not installed");
-    check(boot.find("20261201-version-1.28.6-duck-keeps-polling") != std::string::npos && boot.find("20261027-version-1.15.0") == std::string::npos, "Steam still loads the player as version 1.15.0");
+    check(boot.find("20261201-version-1.28.7-log-limit") != std::string::npos && boot.find("20261027-version-1.15.0") == std::string::npos, "Steam still loads the player as version 1.15.0");
     check(boot.find("doomnetBindingReady") != std::string::npos && boot.find("if (!doomnetBindingReady)") != std::string::npos, "the boot script still returns before the skin when the binding is already installed");
     check(boot.find("win.__doomnetPartyConfig = window.__doomnetPartyConfig") != std::string::npos && boot.find("win.DoomNetStreamTunes = window.DoomNetStreamTunes") != std::string::npos, "the Steam window does not receive StreamTunes, so the listening-party button never appears");
     check(boot.find("doomnet-steamtunes-tab") != std::string::npos, "boot script does not add a SteamTunes tab");
@@ -1309,7 +1309,7 @@ void test_skin_page() {
               patched_ui.find("Leave the current party before starting one") != std::string::npos &&
               patched_ui.find("startHost && UI.doomnetListenerParty()") != std::string::npos,
           "a listener session does not replace Now Playing or restore the local player on Leave Session");
-    check(patched_ui.find("var PLUGIN_VERSION = \"1.28.6\"") != std::string::npos && patched_ui.find("var PLUGIN_VERSION = \"1.15.0\"") == std::string::npos && patched_ui.find("Start Listening Party") != std::string::npos && patched_ui.find("tagCount") != std::string::npos && patched_ui.find("UI.overlaySearchTimer") != std::string::npos && patched_ui.find("queueReorder: !UI.currentShuffle()") != std::string::npos && patched_ui.find("queueReorder: slice.window === UI.NP_LINEAR_WINDOW") != std::string::npos, "the About version is still 1.22.2, or Up Next can still be reordered while shuffle is on");
+    check(patched_ui.find("var PLUGIN_VERSION = \"1.28.7\"") != std::string::npos && patched_ui.find("var PLUGIN_VERSION = \"1.15.0\"") == std::string::npos && patched_ui.find("Start Listening Party") != std::string::npos && patched_ui.find("tagCount") != std::string::npos && patched_ui.find("UI.overlaySearchTimer") != std::string::npos && patched_ui.find("queueReorder: !UI.currentShuffle()") != std::string::npos && patched_ui.find("queueReorder: slice.window === UI.NP_LINEAR_WINDOW") != std::string::npos, "the About version is still 1.22.2, or Up Next can still be reordered while shuffle is on");
     check(patched_ui.find("text: \"Shuffle Artist\"") != std::string::npos && patched_ui.find("function tracksForArtistAlbums()") != std::string::npos && patched_ui.find("function shuffledArtistTracks(list)") != std::string::npos && patched_ui.find("var startAt = Math.floor(Math.random() * pool.length);") != std::string::npos && patched_ui.find("pool.unshift(first);") != std::string::npos && patched_ui.find("UI.enqueueTracks(artistTracks);") == std::string::npos && patched_ui.find("UI.playTracks(artistTracks, 0);") != std::string::npos && patched_ui.find("Engine.applyCommand({ action: \"shuffle\", value: false });") != std::string::npos && patched_ui.find("UI.playTracks(artistTracks, 0);\n\t\t\t\tEngine.applyCommand({ action: \"shuffle\", value: true });") != std::string::npos && patched_ui.find("smp-artist-order-dir") != std::string::npos && patched_ui.find("current.dir === \"desc\" ? \"asc\" : \"desc\"") != std::string::npos && doomnet::patched_player_css_text().find(".smp-artist-order-dir{margin:0;width:28px;") != std::string::npos && patched_ui.find("hoverIndex = artistAlbumIndexAt(page, grid, event.clientX, event.clientY);") != std::string::npos && patched_ui.find("function orderArtistAlbums(cards)") != std::string::npos && patched_ui.find("allCards = orderArtistAlbums(allCards);") != std::string::npos && patched_ui.find("[\"year\", \"Year\"]") != std::string::npos && patched_ui.find("[\"custom\", \"Custom\"]") != std::string::npos && patched_ui.find("record.mode = \"custom\"") != std::string::npos && doomnet::patched_player_css_text().find(".smp-drill-bar .smp-artist-queue-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin-left:auto;flex:0 1 auto;overflow:visible;max-width:none;white-space:normal;}") != std::string::npos && doomnet::patched_player_css_text().find(".smp-view-library .smp-drill-bar{position:relative;z-index:8;}") != std::string::npos && doomnet::patched_player_css_text().find(".smp-drill-bar .smp-artist-order{position:relative;margin:0;") != std::string::npos && doomnet::patched_player_css_text().find(".smp-artist-order-item.is-selected{background:var(--smp-accent);color:#fff;}") != std::string::npos && doomnet::patched_player_css_text().find(".smp-album-card.smp-album-draggable{cursor:grab;}") != std::string::npos, "an artist's albums cannot be ordered by title, year, or a custom drag order");
     check(patched_ui.find("text: \"Add Artist to Queue\"") != std::string::npos && patched_ui.find("text: \"Shuffle Artist to Queue\"") != std::string::npos && patched_ui.find("text: \"Add Discography To Playlist\"") != std::string::npos && patched_ui.find("UI.enqueueTracks(queuedArtistTracks);") != std::string::npos && patched_ui.find("UI.doomnetOpenPlaylistMenu(addDiscographyBtn, ids);") != std::string::npos && patched_ui.find("action: \"sprinkle\"") != std::string::npos && patched_ui.find("engine.sprinkle(") != std::string::npos && patched_engine.find("AudioEngine.prototype.sprinkle") != std::string::npos && patched_engine.find("if (spot <= index)") != std::string::npos, "an artist's songs cannot be added to the queue, mixed through it, or saved to a playlist");
     check(patched_ui.find("var miniArtist = document.documentElement.classList.contains(\"smp-ctx-overlay\");") != std::string::npos && patched_ui.find("text: \"Play Options\"") != std::string::npos && patched_ui.find("if (!miniArtist)") != std::string::npos && patched_ui.find("artistQueueActions.appendChild(playArtistBtn);") != std::string::npos && doomnet::patched_player_css_text().find("html.smp-ctx-overlay .smp-drill-bar .smp-artist-queue-actions{flex-wrap:nowrap;}") != std::string::npos, "the mini player still lays every artist button in a row");
@@ -1334,7 +1334,7 @@ void test_skin_page() {
         const size_t closed = kept.find("end");
         check(stop_copy != std::string::npos && guarded != std::string::npos && returned != std::string::npos && closed != std::string::npos && copy_again != std::string::npos && stop_copy < guarded && guarded < returned && returned < closed && closed < copy_again, "the player still copies version 1.15.0 over the 1.16.0 page");
     }
-    check(doomnet::patched_player_bootstrap_text().find("var ASSET_REV = \"20261201-version-1.28.6-duck-keeps-polling\"") != std::string::npos && doomnet::patched_player_bootstrap_text().find("20261027-version-1.15.0") == std::string::npos, "the player files are still cached as version 1.15.0");
+    check(doomnet::patched_player_bootstrap_text().find("var ASSET_REV = \"20261201-version-1.28.7-log-limit\"") != std::string::npos && doomnet::patched_player_bootstrap_text().find("20261027-version-1.15.0") == std::string::npos, "the player files are still cached as version 1.15.0");
     {
         const std::string refresh_source = "function library.regenerate_artwork()\nreturn library\n";
         const std::string refreshed = doomnet::patched_player_module("library", refresh_source);
@@ -1879,6 +1879,62 @@ void test_art_thumbs() {
 
 }  // namespace
 
+std::string read_whole_file(const std::wstring& path) {
+    HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return "<missing>";
+    }
+    LARGE_INTEGER size{};
+    GetFileSizeEx(handle, &size);
+    std::string bytes(static_cast<size_t>(size.QuadPart), '\0');
+    DWORD read = 0;
+    if (!bytes.empty()) {
+        ReadFile(handle, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr);
+    }
+    CloseHandle(handle);
+    return bytes;
+}
+
+void write_whole_file(const std::wstring& path, const std::string& text) {
+    HANDLE handle = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    DWORD written = 0;
+    WriteFile(handle, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+    CloseHandle(handle);
+}
+
+void test_log_rotation() {
+    wchar_t temp[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, temp);
+    const std::wstring dir = std::wstring(temp) + L"doomnet-log-rotation-" + std::to_wstring(GetCurrentProcessId());
+    CreateDirectoryW(dir.c_str(), nullptr);
+    CreateDirectoryW((dir + L"\\logs").c_str(), nullptr);
+    const std::wstring log = dir + L"\\logs\\doomnet.log";
+
+    write_whole_file(log, "first session");
+    doomnet::log_start_new_session(dir);
+    check(read_whole_file(log + L".previous") == "first session", "the last session log was not kept");
+    check(read_whole_file(log) == "<missing>", "the new session did not start with an empty log");
+
+    write_whole_file(log, "second session");
+    doomnet::log_start_new_session(dir);
+    check(read_whole_file(log + L".previous") == "second session", "the log from two sessions ago was not dropped");
+
+    write_whole_file(log, "0123456789");
+    check(!doomnet::log_rotate_if_larger(log, 100), "a small log was rotated");
+    check(doomnet::log_rotate_if_larger(log, 10), "a log at the limit was not rotated");
+    check(read_whole_file(log + L".previous") == "0123456789", "the full log was not kept as previous");
+    check(doomnet::log_max_bytes() * 2 <= 1024ull * 1024ull * 1024ull, "the logs and their previous copies can pass 1 GB");
+
+    DeleteFileW((log + L".previous").c_str());
+    DeleteFileW(log.c_str());
+    check(doomnet::log_rotate_file(log), "a missing log made rotation fail");
+    RemoveDirectoryW((dir + L"\\logs").c_str());
+    RemoveDirectoryW(dir.c_str());
+}
+
 void test_song_popup() {
     doomnet::SongPopupShow first;
     first.title = "First";
@@ -1984,6 +2040,7 @@ int main() {
     test_launch_inject();
     test_skin_page();
     test_art_thumbs();
+    test_log_rotation();
     test_song_popup();
     test_stream_file();
     test_playback_queue();

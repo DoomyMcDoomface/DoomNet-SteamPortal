@@ -113,7 +113,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         doomnet::log_event(L"info", L"instance", L"Local\\DoomNet is already held by another DoomNet.exe. This process is exiting without starting Steam, writing config, or injecting.");
         return 0;
     }
-    doomnet::log_event(L"info", L"instance", L"Acquired Local\\DoomNet. This process is the owner and will continue startup.");
+    doomnet::log_start_new_session(root);
+    doomnet::log_event(L"info", L"instance", L"Acquired Local\\DoomNet. This process is the owner and will continue startup. The logs of the session before this one were kept as .previous files, and anything older was dropped.");
 
     std::wstring steam;
     if (!doomnet::discover_steam_path(steam)) {
