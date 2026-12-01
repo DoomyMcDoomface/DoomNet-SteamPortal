@@ -24,6 +24,8 @@ constexpr double kExitSeconds = 0.4;
 SongPopupModel g_model;
 uint64_t g_seen_seq = 0;
 ULONGLONG g_settings_stamp = 0;
+ULONGLONG g_popup_stamp = 0;
+bool g_primed = false;
 HWND g_window = nullptr;
 UINT_PTR g_timer = 0;
 DWORD g_last_tick = 0;
@@ -471,13 +473,22 @@ void song_popup_poll(const std::wstring& root) {
     const std::wstring popup_path = root + L"\\player\\backend\\data\\song_popup.json";
     std::string body;
     std::wstring error;
-    if (read_entire_file(popup_path, body, error)) {
+    const ULONGLONG popup_stamp = file_stamp(popup_path);
+    if (popup_stamp == 0) {
+        g_primed = true;
+    }
+    if (popup_stamp != 0 && popup_stamp != g_popup_stamp && read_entire_file(popup_path, body, error)) {
+        g_popup_stamp = popup_stamp;
         Json parsed;
         std::string parse_error;
         if (json_parse(body, parsed, parse_error)) {
             const Json* seq = parsed.find("seq");
             const uint64_t number = seq != nullptr && seq->type == Json::Type::Number ? static_cast<uint64_t>(seq->n) : 0;
-            if (number != 0 && number != g_seen_seq) {
+            if (!g_primed) {
+                // A file from an earlier run is not a song change.
+                g_primed = true;
+                g_seen_seq = number;
+            } else if (number != 0 && number != g_seen_seq) {
                 g_seen_seq = number;
                 SongPopupShow show;
                 show.seq = number;

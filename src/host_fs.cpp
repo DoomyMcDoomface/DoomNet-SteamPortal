@@ -1,4 +1,4 @@
-﻿// Spec: "Lua host and the four shims". The `fs` module, path helpers, and the
+// Spec: "Lua host and the four shims". The `fs` module, path helpers, and the
 // searcher that lets `require` find the player's modules.
 //
 // Read: Millennium src/lua_host/api/filesystem.cc on main (commit
@@ -1367,7 +1367,8 @@ std::string patched_player_module(const std::string& module, std::string source)
         const std::string old_song_popup = "function get_settings()\n";
         const std::string new_song_popup =
             "function doomnet_song_changed(title, artist, place)\n"
-            "\tdoomnet_song_seq = (doomnet_song_seq or 0) + 1\n"
+            "\tdoomnet_song_count = ((doomnet_song_count or 0) + 1) % 1000\n"
+            "\tdoomnet_song_seq = os.time() * 1000 + doomnet_song_count\n"
             "\tlocal payload = json.encode({\n"
             "\t\tseq = doomnet_song_seq,\n"
             "\t\ttitle = tostring(title or \"\"),\n"

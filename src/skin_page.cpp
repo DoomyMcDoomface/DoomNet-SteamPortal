@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.27.1-loudness-spread\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.27.2-song-display-fix\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.27.1-loudness-spread") == std::string::npos) {
+        if (text.find("20261201-version-1.27.2-song-display-fix") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.27.1\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.27.2\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6148,10 +6148,10 @@ std::string patched_player_ui_text() {
         "\t\t\t\treturn;\n"
         "\t\t\t}\n"
         "\t\t\tvar duration = Number(event.duration) || 0;\n"
-        "\t\t\tif (duration > 0 && trackId === UI.doomnetAnnouncedId) {\n"
+        "\t\t\tif (duration > 0 && trackId === Engine.doomnetAnnouncedId) {\n"
         "\t\t\t\treturn;\n"
         "\t\t\t}\n"
-        "\t\t\tUI.doomnetAnnouncedId = trackId;\n"
+        "\t\t\tEngine.doomnetAnnouncedId = trackId;\n"
         "\t\t\tvar place = App.settings.songPopupPlace || \"topMiddle\";\n"
         "\t\t\tif (place === \"off\") {\n"
         "\t\t\t\treturn;\n"
@@ -6170,7 +6170,7 @@ std::string patched_player_ui_text() {
         log_event(L"warn", L"inject", L"The player did not handle track changes in the usual place, so the song display cannot hear a new song.");
     }
     const std::string old_track_hook = "\t\t\tif (event.type === \"track-changed\") {\n\t\t\t\tvar liveId = event.trackId || (App.engine && App.engine.currentTrackId());\n";
-    const std::string new_track_hook = "\t\t\tif (event.type === \"track-changed\") {\n\t\t\t\tUI.doomnetAnnounceSong(event);\n\t\t\t\tvar liveId = event.trackId || (App.engine && App.engine.currentTrackId());\n";
+    const std::string new_track_hook = "\t\t\tif (event.type === \"track-changed\") {\n\t\t\t\ttry {\n\t\t\t\t\tEngine.doomnetAnnounceSong(event);\n\t\t\t\t} catch (announceError) {}\n\t\t\t\tvar liveId = event.trackId || (App.engine && App.engine.currentTrackId());\n";
     const size_t track_hook_at = ui.find(old_track_hook);
     if (track_hook_at != std::string::npos) {
         ui.replace(track_hook_at, old_track_hook.size(), new_track_hook);
