@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.7-log-limit\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.8-output-restored\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.28.7-log-limit") == std::string::npos) {
+        if (text.find("20261201-version-1.28.8-output-restored") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.7\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.8\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6752,21 +6752,6 @@ std::string patched_player_audio_engine_text() {
         if (bg_end_at != std::string::npos) {
             engine.replace(bg_end_at, old_bg_end.size(), new_bg_end);
         }
-    }
-
-    const std::string old_output = "\t\tthis.limiter.connect(ctx.destination);\n";
-    const std::string new_output =
-        "\t\t// The whole player ran about 5 dB hotter once songs were leveled to the\n"
-        "\t\t// target, so the output stage sits 5 dB lower.\n"
-        "\t\tvar outputTrim = ctx.createGain();\n"
-        "\t\toutputTrim.gain.value = dbToGain(-5);\n"
-        "\t\tthis.limiter.connect(outputTrim);\n"
-        "\t\toutputTrim.connect(ctx.destination);\n";
-    const size_t output_at = engine.find(old_output);
-    if (output_at != std::string::npos) {
-        engine.replace(output_at, old_output.size(), new_output);
-    } else {
-        log_event(L"warn", L"inject", L"The player engine did not connect its output in the usual place, so the output could not be lowered.");
     }
 
     const std::string old_eq =
