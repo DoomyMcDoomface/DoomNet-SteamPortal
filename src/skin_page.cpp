@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.1-eq-depth\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.2-game-sensitivity\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.28.1-eq-depth") == std::string::npos) {
+        if (text.find("20261201-version-1.28.2-game-sensitivity") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.1\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.2\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -5902,7 +5902,8 @@ std::string patched_player_ui_text() {
         "\t\t\t\tengine.variableEqTo = App.settings.variableEqTo || \"game\";\n"
         "\t\t\t\tengine.variableEqVolumeEnabled = settingFlag(App.settings.variableEqVolumeEnabled, false);\n"
         "\t\t\t\tengine.variableEqDuckStrength = asSettingNumber(App.settings.variableEqDuckStrength, 0.8);\n"
-        "\t\t\t\tengine.variableEqDepth = asSettingNumber(App.settings.variableEqDepth, 1);\n";
+        "\t\t\t\tengine.variableEqDepth = asSettingNumber(App.settings.variableEqDepth, 1);\n"
+        "\t\t\t\tengine.variableEqThresholdLufs = -20 - 30 * Math.max(0, Math.min(1, asSettingNumber(App.settings.variableEqSensitivity, 0.6)));\n";
     const size_t engine_norm_at = ui.find(old_engine_norm);
     if (engine_norm_at != std::string::npos) {
         ui.replace(engine_norm_at, old_engine_norm.size(), new_engine_norm);
@@ -5921,6 +5922,15 @@ std::string patched_player_ui_text() {
     const size_t duck_guard_at = ui.find(old_duck_guard);
     if (duck_guard_at != std::string::npos) {
         ui.replace(duck_guard_at, old_duck_guard.size(), new_duck_guard);
+    }
+
+    const std::string old_duck_read = "\t\t\t\t\t\t\tApp.engine.setDuckDb(data.duckDb);\n";
+    const std::string new_duck_read = "\t\t\t\t\t\t\tApp.engine.setDuckDb(data.duckDb, data.lufs);\n";
+    const size_t duck_read_at = ui.find(old_duck_read);
+    if (duck_read_at != std::string::npos) {
+        ui.replace(duck_read_at, old_duck_read.size(), new_duck_read);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not read the game loudness in the usual place, so Game Sensitivity cannot change when ducking starts.");
     }
 
     const std::string old_loudness = "\t\trenderLoudnessSettings: function (section) {\n";
@@ -6088,6 +6098,17 @@ std::string patched_player_ui_text() {
         "\t\t\t\tvar utilityDependants = el(\"div\", \"smp-feature-dependants\");\n"
         "\t\t\t\tutilityDependants.appendChild(UI.settingsSelectRow(\"variableEqFrom\", \"When The Game Is Quiet\", eqChoices));\n"
         "\t\t\t\tutilityDependants.appendChild(UI.settingsSelectRow(\"variableEqTo\", \"When The Game Is Loud\", eqChoices));\n"
+        "\t\t\t\tutilityDependants.appendChild(\n"
+        "\t\t\t\t\tUI.settingsSliderRow(\"variableEqSensitivity\", \"Game Sensitivity\", {\n"
+        "\t\t\t\t\t\tmin: 0,\n"
+        "\t\t\t\t\t\tmax: 1,\n"
+        "\t\t\t\t\t\tstep: 0.05,\n"
+        "\t\t\t\t\t\tfallback: 0.6,\n"
+        "\t\t\t\t\t\tformat: function (v) {\n"
+        "\t\t\t\t\t\t\treturn Math.round(v * 100) + \"%\";\n"
+        "\t\t\t\t\t\t},\n"
+        "\t\t\t\t\t})\n"
+        "\t\t\t\t);\n"
         "\t\t\t\tutilityDependants.appendChild(\n"
         "\t\t\t\t\tUI.settingsSliderRow(\"variableEqDepth\", \"EQ Depth\", {\n"
         "\t\t\t\t\t\tmin: 0.5,\n"
@@ -6473,6 +6494,7 @@ std::string patched_player_audio_engine_text() {
         "\t\tthis.variableEqVolumeEnabled = false;\n"
         "\t\tthis.variableEqDuckStrength = 0.8;\n"
         "\t\tthis.variableEqDepth = 1;\n"
+        "\t\tthis.variableEqThresholdLufs = -38;\n"
         "\t\tthis.eqDuckAmount = 0;\n"
         "\t\tthis.eqDuckAt = 0;\n"
         "\t\tthis.targetLufs = DEFAULT_TARGET_LUFS;\n";
@@ -6754,12 +6776,16 @@ std::string patched_player_audio_engine_text() {
         "\t\treturn out;\n"
         "\t};\n"
         "\n"
-        "\tAudioEngine.prototype.setDuckDb = function (duckDb) {\n"
+        "\tAudioEngine.prototype.setDuckDb = function (duckDb, gameLufs) {\n"
         "\t\tif (!this.audioContext || !this.duckGain) {\n"
         "\t\t\treturn;\n"
         "\t\t}\n"
         "\t\tif (this.variableEqEnabled) {\n"
         "\t\t\tvar eqProfile = DYNAMICS_PROFILES[this.dynamicsProfile] || DYNAMICS_PROFILES.headphones;\n"
+        "\t\t\tif (typeof gameLufs === \"number\" && isFinite(gameLufs)) {\n"
+        "\t\t\t\tvar overLufs = gameLufs - (Number(this.variableEqThresholdLufs) || -38);\n"
+        "\t\t\t\tduckDb = overLufs > 0 ? -overLufs * 0.714 : 0;\n"
+        "\t\t\t}\n"
         "\t\t\tvar eqNow = this.audioContext.currentTime;\n"
         "\t\t\tvar rawAmount = clamp((Number(duckDb) || 0) / -8, 0, 1);\n"
         "\t\t\tif (!isFinite(rawAmount)) {\n"
