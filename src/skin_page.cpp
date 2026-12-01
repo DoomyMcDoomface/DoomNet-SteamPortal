@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261130-version-1.27.0-song-popup\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.27.1-loudness-spread\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261130-version-1.27.0-song-popup") == std::string::npos) {
+        if (text.find("20261201-version-1.27.1-loudness-spread") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.27.0\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.27.1\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6480,8 +6480,20 @@ std::string patched_player_audio_engine_text() {
         "\t\tfor (var ch = 0; ch < channelCount; ch++) {\n"
         "\t\t\tvar channel = audioBuffer.getChannelData(ch);\n"
         "\t\t\tif (maxSeconds > 0) {\n"
-        "\t\t\t\tvar limit = Math.min(channel.length, Math.round(sampleRate * maxSeconds));\n"
-        "\t\t\t\tchannel = channel.subarray(0, limit);\n"
+        "\t\t\t\tvar wanted = Math.round(sampleRate * maxSeconds);\n"
+        "\t\t\t\tif (channel.length > wanted) {\n"
+        "\t\t\t\t\tvar pieces = 6;\n"
+        "\t\t\t\t\tvar pieceLength = Math.floor(wanted / pieces);\n"
+        "\t\t\t\t\tvar spread = new Float32Array(pieceLength * pieces);\n"
+        "\t\t\t\t\tvar first = Math.floor(channel.length * 0.08);\n"
+        "\t\t\t\t\tvar last = Math.floor(channel.length * 0.92) - pieceLength;\n"
+        "\t\t\t\t\tvar piece;\n"
+        "\t\t\t\t\tfor (piece = 0; piece < pieces; piece++) {\n"
+        "\t\t\t\t\t\tvar from = first + Math.floor((last - first) * piece / (pieces - 1));\n"
+        "\t\t\t\t\t\tspread.set(channel.subarray(from, from + pieceLength), piece * pieceLength);\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t\tchannel = spread;\n"
+        "\t\t\t\t}\n"
         "\t\t\t}\n"
         "\t\t\tvar measured = kWeightedStepEnergies(channel, sampleRate, stepSamples);\n";
     const size_t measure_at = engine.find(old_measure);
