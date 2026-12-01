@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261130-version-1.26.0-normalize-eq\"";
+    const std::string new_rev = "var ASSET_REV = \"20261130-version-1.26.1-eq-glide\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261130-version-1.26.0-normalize-eq") == std::string::npos) {
+        if (text.find("20261130-version-1.26.1-eq-glide") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.26.0\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.26.1\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6647,12 +6647,13 @@ std::string patched_player_audio_engine_text() {
         "\t\tif (this.variableEqEnabled) {\n"
         "\t\t\tvar eqProfile = DYNAMICS_PROFILES[this.dynamicsProfile] || DYNAMICS_PROFILES.headphones;\n"
         "\t\t\tvar eqNow = this.audioContext.currentTime;\n"
-        "\t\t\tvar amount = clamp((Number(duckDb) || 0) / eqProfile.maxDuckDb, 0, 1);\n"
-        "\t\t\tif (!isFinite(amount)) {\n"
-        "\t\t\t\tamount = 0;\n"
+        "\t\t\tvar rawAmount = clamp((Number(duckDb) || 0) / -8, 0, 1);\n"
+        "\t\t\tif (!isFinite(rawAmount)) {\n"
+        "\t\t\t\trawAmount = 0;\n"
         "\t\t\t}\n"
+        "\t\t\tvar amount = 1 - (1 - rawAmount) * (1 - rawAmount);\n"
         "\t\t\tvar eqRecovering = amount < (this.eqDuckAmount || 0);\n"
-        "\t\t\tvar eqTau = eqRecovering ? eqProfile.release : eqProfile.attack;\n"
+        "\t\t\tvar eqTau = eqRecovering ? 0.9 : 0.2;\n"
         "\t\t\tthis.eqDuckAmount = amount;\n"
         "\t\t\tvar glide = this.variableEqGains(amount);\n"
         "\t\t\tvar bandIndex;\n"
