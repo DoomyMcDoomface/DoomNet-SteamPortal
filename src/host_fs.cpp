@@ -1366,7 +1366,7 @@ std::string patched_player_module(const std::string& module, std::string source)
         }
         const std::string old_song_popup = "function get_settings()\n";
         const std::string new_song_popup =
-            "function doomnet_song_changed(title, artist, place)\n"
+            "function doomnet_song_changed(title, artist, place, art)\n"
             "\tdoomnet_song_count = ((doomnet_song_count or 0) + 1) % 1000\n"
             "\tdoomnet_song_seq = os.time() * 1000 + doomnet_song_count\n"
             "\tlocal payload = json.encode({\n"
@@ -1374,6 +1374,8 @@ std::string patched_player_module(const std::string& module, std::string source)
             "\t\ttitle = tostring(title or \"\"),\n"
             "\t\tartist = tostring(artist or \"\"),\n"
             "\t\tplace = tostring(place or \"topMiddle\"),\n"
+            "\t\tart = tostring(art or \"\"),\n"
+            "\t\tartDir = fs.join(steamui_dir(), INJECT_SUBDIR, \"art\"),\n"
             "\t})\n"
             "\tlocal wrote = pcall(utils.write_file, fs.join(dataDir, \"song_popup.json\"), payload)\n"
             "\tif not wrote then\n"

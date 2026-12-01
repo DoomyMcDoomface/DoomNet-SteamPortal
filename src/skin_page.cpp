@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.27.2-song-display-fix\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.27.3-song-display-crisp\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.27.2-song-display-fix") == std::string::npos) {
+        if (text.find("20261201-version-1.27.3-song-display-crisp") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.27.2\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.27.3\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6159,7 +6159,7 @@ std::string patched_player_ui_text() {
         "\t\t\tvar track = trackById(trackId);\n"
         "\t\t\tvar title = track && track.title ? track.title : \"Unknown\";\n"
         "\t\t\tvar artist = track && track.artist ? track.artist : \"\";\n"
-        "\t\t\tcallServer(\"doomnet_song_changed\", [title, artist, place]).catch(function () {});\n"
+        "\t\t\tvar artSafe = \"\";\n\t\t\ttry {\n\t\t\t\tartSafe = UI.albumArtSafe(track) || \"\";\n\t\t\t} catch (artError) {}\n\t\t\tcallServer(\"doomnet_song_changed\", [title, artist, place, artSafe]).catch(function () {});\n"
         "\t\t},\n"
         "\n"
         "\t\tonEngineEvent: function (event) {\n";

@@ -9,6 +9,7 @@
 #include <gdiplus.h>
 
 #include <algorithm>
+#include <memory>
 #include <string>
 
 #pragma comment(lib, "gdiplus.lib")
@@ -45,6 +46,76 @@ std::wstring utf8_to_wide(const std::string& text) {
     std::wstring wide(static_cast<size_t>(needed), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), needed);
     return wide;
+}
+
+// Draws at the screen's real pixels instead of letting Windows stretch the panel.
+class ScopedDpi {
+public:
+    ScopedDpi() {
+        using SetContext = HANDLE(WINAPI*)(HANDLE);
+        HMODULE user = GetModuleHandleW(L"user32.dll");
+        auto set = user != nullptr ? reinterpret_cast<SetContext>(GetProcAddress(user, "SetThreadDpiAwarenessContext")) : nullptr;
+        if (set != nullptr) {
+            previous_ = set(reinterpret_cast<HANDLE>(-4));
+            set_ = set;
+        }
+    }
+    ~ScopedDpi() {
+        if (set_ != nullptr && previous_ != nullptr) {
+            set_(previous_);
+        }
+    }
+    ScopedDpi(const ScopedDpi&) = delete;
+    ScopedDpi& operator=(const ScopedDpi&) = delete;
+
+private:
+    HANDLE(WINAPI* set_)(HANDLE) = nullptr;
+    HANDLE previous_ = nullptr;
+};
+
+std::string wide_to_utf8(const std::wstring& text) {
+    if (text.empty()) {
+        return {};
+    }
+    const int needed = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+    if (needed <= 0) {
+        return {};
+    }
+    std::string out(static_cast<size_t>(needed), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), needed, nullptr, nullptr);
+    return out;
+}
+
+bool file_exists(const std::wstring& path) {
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+// The player keeps a small copy of each cover in 	humbs and the full one in lbums.
+std::string find_art(const std::string& art_dir, const std::string& safe) {
+    if (art_dir.empty() || safe.empty() || art_dir.find("..") != std::string::npos) {
+        return {};
+    }
+    for (char ch : safe) {
+        const bool plain = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-';
+        if (!plain) {
+            return {};
+        }
+    }
+    const std::wstring dir = utf8_to_wide(art_dir);
+    const std::wstring name = utf8_to_wide(safe);
+    const std::wstring tries[] = {
+        dir + L"\\thumbs\\" + name + L".jpg",
+        dir + L"\\albums\\" + name + L".jpg",
+        dir + L"\\albums\\" + name + L".jpeg",
+        dir + L"\\albums\\" + name + L".png",
+    };
+    for (const std::wstring& candidate : tries) {
+        if (file_exists(candidate)) {
+            return wide_to_utf8(candidate);
+        }
+    }
+    return {};
 }
 
 COLORREF color_from_hex(const std::string& hex, COLORREF fallback) {
@@ -114,6 +185,7 @@ void begin_enter(SongPopupModel& model, const SongPopupShow& show) {
     model.place = show.place;
     model.title = show.title;
     model.artist = show.artist;
+    model.art_path = show.art_path;
     model.has_pending = false;
 }
 
@@ -142,14 +214,41 @@ RECT monitor_of_foreground() {
     return info.rcMonitor;
 }
 
+// Sizes below are for a 1080p screen. Everything is multiplied by the
+// monitor's height / 1080 so the panel is drawn at full resolution on 1440p
+// and 4K instead of being stretched.
+std::unique_ptr<Gdiplus::Bitmap> g_art;
+std::string g_art_path;
+
+std::unique_ptr<Gdiplus::Bitmap> load_art(const std::wstring& path) {
+    std::unique_ptr<Gdiplus::Bitmap> source(Gdiplus::Bitmap::FromFile(path.c_str(), FALSE));
+    if (!source || source->GetLastStatus() != Gdiplus::Ok || source->GetWidth() == 0 || source->GetHeight() == 0) {
+        return nullptr;
+    }
+    const int side = 256;
+    std::unique_ptr<Gdiplus::Bitmap> copy(new Gdiplus::Bitmap(side, side, PixelFormat32bppPARGB));
+    Gdiplus::Graphics graphics(copy.get());
+    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+    const double w = static_cast<double>(source->GetWidth());
+    const double h = static_cast<double>(source->GetHeight());
+    const double crop = std::min(w, h);
+    Gdiplus::RectF dest(0, 0, static_cast<float>(side), static_cast<float>(side));
+    graphics.DrawImage(source.get(), dest, static_cast<float>((w - crop) / 2), static_cast<float>((h - crop) / 2), static_cast<float>(crop), static_cast<float>(crop), Gdiplus::UnitPixel);
+    return copy;
+}
+
 void paint_popup() {
     if (g_window == nullptr || g_model.phase == SongPopupPhase::Idle) {
         return;
     }
     const RECT monitor = monitor_of_foreground();
-    const int panel_w = 460;
-    const int panel_h = 78;
-    const int margin = 28;
+    double scale = static_cast<double>(monitor.bottom - monitor.top) / 1080.0;
+    scale = std::max(0.75, std::min(scale, 2.5));
+    auto px = [scale](double base) { return static_cast<int>(base * scale + 0.5); };
+    const int panel_w = px(440);
+    const int panel_h = px(58);
+    const int margin = px(28);
     int rest_x = monitor.left + (monitor.right - monitor.left - panel_w) / 2;
     int rest_y = monitor.top + margin;
     if (g_model.place == SongPopupPlace::TopLeft || g_model.place == SongPopupPlace::BottomLeft) {
@@ -161,7 +260,7 @@ void paint_popup() {
         rest_y = monitor.bottom - margin - panel_h;
     }
     const double eased = song_popup_ease(g_model.shown);
-    const int travel = static_cast<int>((1.0 - eased) * panel_h);
+    const int travel = static_cast<int>((1.0 - eased) * (panel_h + margin));
     const int y = song_popup_from_bottom(g_model.place) ? rest_y + travel : rest_y - travel;
     const int alpha = static_cast<int>(eased * 235.0);
 
@@ -179,41 +278,78 @@ void paint_popup() {
     HGDIOBJ previous = SelectObject(memory, dib);
 
     if (g_gdi_started && dib != nullptr && bits != nullptr) {
+        if (g_art_path != g_model.art_path) {
+            g_art_path = g_model.art_path;
+            g_art = g_art_path.empty() ? nullptr : load_art(utf8_to_wide(g_art_path));
+        }
         Gdiplus::Graphics graphics(memory);
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
+        graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
         graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
+        const float edge_width = static_cast<float>(std::max(1.5, 2.0 * scale));
+        const float radius = static_cast<float>(px(10));
+        const float left = edge_width / 2;
+        const float top = edge_width / 2;
+        const float right = static_cast<float>(panel_w) - edge_width / 2;
+        const float bottom = static_cast<float>(panel_h) - edge_width / 2;
         Gdiplus::GraphicsPath path;
-        const int radius = 12;
-        const int right = panel_w - 1;
-        const int bottom = panel_h - 1;
-        path.AddArc(1, 1, radius, radius, 180, 90);
-        path.AddArc(right - radius, 1, radius, radius, 270, 90);
-        path.AddArc(right - radius, bottom - radius, radius, radius, 0, 90);
-        path.AddArc(1, bottom - radius, radius, radius, 90, 90);
+        path.AddArc(left, top, radius * 2, radius * 2, 180, 90);
+        path.AddArc(right - radius * 2, top, radius * 2, radius * 2, 270, 90);
+        path.AddArc(right - radius * 2, bottom - radius * 2, radius * 2, radius * 2, 0, 90);
+        path.AddArc(left, bottom - radius * 2, radius * 2, radius * 2, 90, 90);
         path.CloseFigure();
         Gdiplus::SolidBrush fill(Gdiplus::Color(static_cast<BYTE>(alpha), 22, 24, 28));
         graphics.FillPath(&fill, &path);
-        Gdiplus::Pen edge(Gdiplus::Color(static_cast<BYTE>(alpha), GetRValue(g_accent), GetGValue(g_accent), GetBValue(g_accent)), 2.0f);
+        Gdiplus::Pen edge(Gdiplus::Color(static_cast<BYTE>(alpha), GetRValue(g_accent), GetGValue(g_accent), GetBValue(g_accent)), edge_width);
         graphics.DrawPath(&edge, &path);
 
-        const int pad = 18;
-        const int view_w = panel_w - pad * 2;
-        Gdiplus::Font title_font(L"Arial", 18, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-        Gdiplus::Font artist_font(L"Arial", 13, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+        const int pad = px(8);
+        const int thumb = panel_h - pad * 2;
+        int text_left = px(16);
+        if (g_art) {
+            Gdiplus::GraphicsPath thumb_path;
+            const float tr = static_cast<float>(px(6));
+            const float tx = static_cast<float>(pad);
+            const float ty = static_cast<float>(pad);
+            const float ts = static_cast<float>(thumb);
+            thumb_path.AddArc(tx, ty, tr * 2, tr * 2, 180, 90);
+            thumb_path.AddArc(tx + ts - tr * 2, ty, tr * 2, tr * 2, 270, 90);
+            thumb_path.AddArc(tx + ts - tr * 2, ty + ts - tr * 2, tr * 2, tr * 2, 0, 90);
+            thumb_path.AddArc(tx, ty + ts - tr * 2, tr * 2, tr * 2, 90, 90);
+            thumb_path.CloseFigure();
+            graphics.SetClip(&thumb_path);
+            Gdiplus::ImageAttributes attributes;
+            Gdiplus::ColorMatrix matrix = {{{1, 0, 0, 0, 0}, {0, 1, 0, 0, 0}, {0, 0, 1, 0, 0}, {0, 0, 0, static_cast<float>(alpha) / 255.0f, 0}, {0, 0, 0, 0, 1}}};
+            attributes.SetColorMatrix(&matrix);
+            graphics.DrawImage(g_art.get(), Gdiplus::Rect(pad, pad, thumb, thumb), 0, 0, 256, 256, Gdiplus::UnitPixel, &attributes);
+            graphics.ResetClip();
+            text_left = pad + thumb + px(12);
+        }
+        const int text_right_pad = px(14);
+        const int view_w = panel_w - text_left - text_right_pad;
+        Gdiplus::Font title_font(L"Segoe UI", static_cast<float>(17.0 * scale), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+        Gdiplus::Font artist_font(L"Segoe UI", static_cast<float>(13.0 * scale), Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
         Gdiplus::SolidBrush title_brush(Gdiplus::Color(static_cast<BYTE>(alpha), 255, 255, 255));
         Gdiplus::SolidBrush artist_brush(Gdiplus::Color(static_cast<BYTE>(std::min(alpha, 210)), 196, 202, 210));
         const std::wstring title = utf8_to_wide(g_model.title.empty() ? "Unknown" : g_model.title);
         const std::wstring artist = utf8_to_wide(g_model.artist);
+        Gdiplus::StringFormat format(Gdiplus::StringFormat::GenericTypographic());
+        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsMeasureTrailingSpaces);
         Gdiplus::RectF title_box;
-        graphics.MeasureString(title.c_str(), -1, &title_font, Gdiplus::PointF(0, 0), &title_box);
+        graphics.MeasureString(title.c_str(), -1, &title_font, Gdiplus::PointF(0, 0), &format, &title_box);
         const double hold = g_model.phase == SongPopupPhase::Hold ? g_model.phase_time : 0;
-        const double scroll = song_popup_scroll(title_box.Width, static_cast<double>(view_w), hold);
-        graphics.SetClip(Gdiplus::Rect(pad, 10, view_w, panel_h - 16));
-        const float title_y = artist.empty() ? 26.0f : 14.0f;
-        graphics.DrawString(title.c_str(), -1, &title_font, Gdiplus::PointF(static_cast<float>(pad) - static_cast<float>(scroll), title_y), &title_brush);
+        // The crawl is worked out in 1080p units so it moves at the same speed everywhere.
+        const double scroll = song_popup_scroll(title_box.Width / scale, static_cast<double>(view_w) / scale, hold) * scale;
+        graphics.SetClip(Gdiplus::Rect(text_left, 0, view_w, panel_h));
+        const float title_h = static_cast<float>(17.0 * scale * 1.25);
+        const float artist_h = static_cast<float>(13.0 * scale * 1.25);
+        const float block = artist.empty() ? title_h : title_h + artist_h + static_cast<float>(px(1));
+        const float title_y = (static_cast<float>(panel_h) - block) / 2;
+        graphics.DrawString(title.c_str(), -1, &title_font, Gdiplus::PointF(static_cast<float>(text_left) - static_cast<float>(scroll), title_y), &format, &title_brush);
         if (!artist.empty()) {
-            graphics.DrawString(artist.c_str(), -1, &artist_font, Gdiplus::PointF(static_cast<float>(pad), 42.0f), &artist_brush);
+            graphics.DrawString(artist.c_str(), -1, &artist_font, Gdiplus::PointF(static_cast<float>(text_left), title_y + title_h + static_cast<float>(px(1))), &format, &artist_brush);
         }
         graphics.ResetClip();
         premultiply(bits, panel_w, panel_h);
@@ -231,7 +367,6 @@ void paint_popup() {
     DeleteDC(memory);
     ReleaseDC(nullptr, screen);
 }
-
 void ensure_window() {
     if (g_window != nullptr) {
         return;
@@ -256,6 +391,7 @@ void ensure_window() {
                 dt = 0.1;
             }
             g_last_tick = now;
+            ScopedDpi aware;
             song_popup_advance(g_model, dt);
             if (g_model.phase == SongPopupPhase::Idle) {
                 KillTimer(window, g_timer);
@@ -449,6 +585,7 @@ void song_popup_advance(SongPopupModel& model, double dt) {
 }
 
 void song_popup_poll(const std::wstring& root) {
+    ScopedDpi aware;
     const std::wstring settings_path = root + L"\\player\\backend\\data\\settings.json";
     const ULONGLONG settings_stamp = file_stamp(settings_path);
     if (settings_stamp != 0 && settings_stamp != g_settings_stamp) {
@@ -494,6 +631,7 @@ void song_popup_poll(const std::wstring& root) {
                 show.seq = number;
                 show.title = parsed.key_string("title");
                 show.artist = parsed.key_string("artist");
+                show.art_path = find_art(parsed.key_string("artDir"), parsed.key_string("art"));
                 show.place = song_popup_place_from(parsed.key_string("place"));
                 if (show.place != SongPopupPlace::Off) {
                     song_popup_request(g_model, show);
@@ -505,6 +643,7 @@ void song_popup_poll(const std::wstring& root) {
 }
 
 void song_popup_stop() {
+    g_art.reset();
     if (g_window != nullptr) {
         if (g_timer != 0) {
             KillTimer(g_window, g_timer);

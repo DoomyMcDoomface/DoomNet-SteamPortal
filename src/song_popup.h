@@ -18,6 +18,7 @@ enum class SongPopupPlace {
 struct SongPopupShow {
     std::string title;
     std::string artist;
+    std::string art_path;
     SongPopupPlace place = SongPopupPlace::TopMiddle;
     uint64_t seq = 0;
 };
@@ -32,6 +33,7 @@ struct SongPopupModel {
     SongPopupPlace place = SongPopupPlace::TopMiddle;
     std::string title;
     std::string artist;
+    std::string art_path;
     bool has_pending = false;
     SongPopupShow pending;
 };
