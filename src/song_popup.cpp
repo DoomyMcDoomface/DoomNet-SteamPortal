@@ -234,7 +234,7 @@ void paint_popup() {
     double scale = static_cast<double>(monitor.bottom - monitor.top) / 1080.0;
     scale = std::max(0.75, std::min(scale, 2.5));
     auto px = [scale](double base) { return static_cast<int>(base * scale + 0.5); };
-    const int panel_w = px(418);
+    const int panel_w = px(402);
     const int panel_h = px(58);
     const int margin = px(28);
     int rest_x = monitor.left + (monitor.right - monitor.left - panel_w) / 2;
