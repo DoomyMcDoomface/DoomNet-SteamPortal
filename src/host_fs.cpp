@@ -728,13 +728,13 @@ std::string patched_player_module(const std::string& module, std::string source)
             normalized.replace(enum_at, old_enum.size(), new_enum);
         }
         const std::string old_range = "\tduckStrength = { min = 0, max = 1 },\n";
-        const std::string new_range = "\tduckStrength = { min = 0, max = 1 },\n\tvariableEqDuckStrength = { min = 0, max = 1 },\n";
+        const std::string new_range = "\tduckStrength = { min = 0, max = 1 },\n\tvariableEqDuckStrength = { min = 0, max = 1 },\n\tsongPopupOpacity = { min = 0.2, max = 1 },\n";
         const size_t range_at = normalized.find(old_range);
         if (range_at != std::string::npos) {
             normalized.replace(range_at, old_range.size(), new_range);
         }
         const std::string old_place = "\tmotionLevel = \"full\", -- full | reduced | off\n";
-        const std::string new_place = "\tmotionLevel = \"full\", -- full | reduced | off\n\tsongPopupPlace = \"topMiddle\",\n";
+        const std::string new_place = "\tmotionLevel = \"full\", -- full | reduced | off\n\tsongPopupPlace = \"topMiddle\",\n\tsongPopupOpacity = 0.7,\n";
         const size_t place_at = normalized.find(old_place);
         if (place_at != std::string::npos) {
             normalized.replace(place_at, old_place.size(), new_place);

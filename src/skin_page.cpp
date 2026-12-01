@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.27.7-song-display-see-through\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.0-song-opacity\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.27.7-song-display-see-through") == std::string::npos) {
+        if (text.find("20261201-version-1.28.0-song-opacity") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.27.7\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.0\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6202,6 +6202,17 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\t],\n"
         "\t\t\t\t\t\"Shows The Song Title And Artist When A Song Changes\"\n"
         "\t\t\t\t)\n"
+        "\t\t\t);\n"
+        "\t\t\tsection.appendChild(\n"
+        "\t\t\t\tUI.settingsSliderRow(\"songPopupOpacity\", \"Box Opacity\", {\n"
+        "\t\t\t\t\tmin: 0.2,\n"
+        "\t\t\t\t\tmax: 1,\n"
+        "\t\t\t\t\tstep: 0.05,\n"
+        "\t\t\t\t\tfallback: 0.7,\n"
+        "\t\t\t\t\tformat: function (v) {\n"
+        "\t\t\t\t\t\treturn Math.round(v * 100) + \"%\";\n"
+        "\t\t\t\t\t},\n"
+        "\t\t\t\t})\n"
         "\t\t\t);\n"
         "\t\t\tsection.appendChild(el(\"div\", \"smp-hint\", { text: \"Does Not Show Over Games In Exclusive Fullscreen\" }));\n"
         "\t\t\t});\n";

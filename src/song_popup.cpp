@@ -35,6 +35,7 @@ ULONG_PTR g_gdi_token = 0;
 bool g_gdi_started = false;
 bool g_logged_window = false;
 COLORREF g_accent = RGB(102, 192, 244);
+double g_opacity = 0.7;
 
 std::wstring utf8_to_wide(const std::string& text) {
     if (text.empty()) {
@@ -291,7 +292,7 @@ void paint_popup() {
         path.AddArc(right - radius * 2, bottom - radius * 2, radius * 2, radius * 2, 0, 90);
         path.AddArc(left, bottom - radius * 2, radius * 2, radius * 2, 90, 90);
         path.CloseFigure();
-        Gdiplus::SolidBrush fill(Gdiplus::Color(static_cast<BYTE>(alpha * 165 / 235), 22, 24, 28));
+        Gdiplus::SolidBrush fill(Gdiplus::Color(static_cast<BYTE>(alpha * g_opacity), 22, 24, 28));
         graphics.FillPath(&fill, &path);
         Gdiplus::Pen edge(Gdiplus::Color(static_cast<BYTE>(alpha), GetRValue(g_accent), GetGValue(g_accent), GetBValue(g_accent)), edge_width);
         graphics.DrawPath(&edge, &path);
@@ -607,6 +608,11 @@ void song_popup_poll(const std::wstring& root) {
             std::string parse_error;
             if (json_parse(settings, parsed, parse_error)) {
                 g_accent = accent_from_settings(settings);
+                const Json* opacity = parsed.find("songPopupOpacity");
+                g_opacity = 0.7;
+                if (opacity != nullptr && opacity->type == Json::Type::Number) {
+                    g_opacity = std::max(0.2, std::min(opacity->n, 1.0));
+                }
                 const std::string place = parsed.key_string("songPopupPlace");
                 if (place == "off") {
                     SongPopupShow dismiss;
