@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.4-output-lower\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.5-duck-trace\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.28.4-output-lower") == std::string::npos) {
+        if (text.find("20261201-version-1.28.5-duck-trace") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.4\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.5\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -5925,7 +5925,9 @@ std::string patched_player_ui_text() {
     }
 
     const std::string old_duck_read = "\t\t\t\t\t\t\tApp.engine.setDuckDb(data.duckDb);\n";
-    const std::string new_duck_read = "\t\t\t\t\t\t\tApp.engine.setDuckDb(data.duckDb, data.lufs);\n";
+    const std::string new_duck_read =
+        "\t\t\t\t\t\t\tApp.engine.setDuckDb(data.duckDb, data.lufs);\n"
+        "\t\t\t\t\t\t\tUI.doomnetDuckTrace(data);\n";
     const size_t duck_read_at = ui.find(old_duck_read);
     if (duck_read_at != std::string::npos) {
         ui.replace(duck_read_at, old_duck_read.size(), new_duck_read);
@@ -5935,6 +5937,18 @@ std::string patched_player_ui_text() {
 
     const std::string old_loudness = "\t\trenderLoudnessSettings: function (section) {\n";
     const std::string new_loudness =
+        "\t\tdoomnetDuckTrace: function (data) {\n"
+        "\t\t\ttry {\n"
+        "\t\t\t\tvar now = Date.now();\n"
+        "\t\t\t\tif (UI._duckTraceAt && now - UI._duckTraceAt < 2000) {\n"
+        "\t\t\t\t\treturn;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tUI._duckTraceAt = now;\n"
+        "\t\t\t\tvar engine = App.engine || {};\n"
+        "\t\t\t\tvar lufs = data && typeof data.lufs === \"number\" ? data.lufs.toFixed(1) : \"none\";\n"
+        "\t\t\t\treportEvent(\"duck trace: helper=\" + (data && data.ok ? \"on\" : \"off \" + (data && data.reason)) + \" seq=\" + (data && data.sequence) + \" pid=\" + (data && data.pid) + \" game=\" + lufs + \" threshold=\" + Number(engine.variableEqThresholdLufs).toFixed(1) + \" helperDuck=\" + Number(data && data.duckDb).toFixed(2) + \" eqBlend=\" + Number(engine.eqDuckAmount || 0).toFixed(2) + \" volumeDb=\" + Number(engine.currentDuckDb || 0).toFixed(2) + \" utility=\" + !!engine.variableEqEnabled + \" volumeDuck=\" + !!engine.variableEqVolumeEnabled + \" ctx=\" + (engine.audioContext ? engine.audioContext.state : \"none\"));\n"
+        "\t\t\t} catch (traceError) {}\n"
+        "\t\t},\n"
         "\t\tdoomnetSetDuckPair: function (audioOn, utilityOn) {\n"
         "\t\t\tUI._settingTokens = UI._settingTokens || {};\n"
         "\t\t\tUI._pendingSettings = UI._pendingSettings || {};\n"
