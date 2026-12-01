@@ -291,7 +291,7 @@ void paint_popup() {
         path.AddArc(right - radius * 2, bottom - radius * 2, radius * 2, radius * 2, 0, 90);
         path.AddArc(left, bottom - radius * 2, radius * 2, radius * 2, 90, 90);
         path.CloseFigure();
-        Gdiplus::SolidBrush fill(Gdiplus::Color(static_cast<BYTE>(alpha), 22, 24, 28));
+        Gdiplus::SolidBrush fill(Gdiplus::Color(static_cast<BYTE>(alpha * 165 / 235), 22, 24, 28));
         graphics.FillPath(&fill, &path);
         Gdiplus::Pen edge(Gdiplus::Color(static_cast<BYTE>(alpha), GetRValue(g_accent), GetGValue(g_accent), GetBValue(g_accent)), edge_width);
         graphics.DrawPath(&edge, &path);
