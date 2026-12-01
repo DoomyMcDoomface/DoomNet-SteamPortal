@@ -733,6 +733,20 @@ std::string patched_player_module(const std::string& module, std::string source)
         if (range_at != std::string::npos) {
             normalized.replace(range_at, old_range.size(), new_range);
         }
+        const std::string old_place = "\tmotionLevel = \"full\", -- full | reduced | off\n";
+        const std::string new_place = "\tmotionLevel = \"full\", -- full | reduced | off\n\tsongPopupPlace = \"topMiddle\",\n";
+        const size_t place_at = normalized.find(old_place);
+        if (place_at != std::string::npos) {
+            normalized.replace(place_at, old_place.size(), new_place);
+        }
+        const std::string old_place_enum = "\tmotionLevel = { full = true, reduced = true, off = true },\n";
+        const std::string new_place_enum =
+            "\tmotionLevel = { full = true, reduced = true, off = true },\n"
+            "\tsongPopupPlace = { off = true, topMiddle = true, bottomMiddle = true, bottomRight = true, bottomLeft = true, topRight = true, topLeft = true },\n";
+        const size_t place_enum_at = normalized.find(old_place_enum);
+        if (place_enum_at != std::string::npos) {
+            normalized.replace(place_enum_at, old_place_enum.size(), new_place_enum);
+        }
         return normalized;
     }
     if (module != "library" && module != "id3" && module != "playlist_file" && module != "playlists" && module != "main") {
@@ -1349,6 +1363,32 @@ std::string patched_player_module(const std::string& module, std::string source)
             }
         } else {
             source.replace(duck_set_at, old_duck_set.size(), new_duck_set);
+        }
+        const std::string old_song_popup = "function get_settings()\n";
+        const std::string new_song_popup =
+            "function doomnet_song_changed(title, artist, place)\n"
+            "\tdoomnet_song_seq = (doomnet_song_seq or 0) + 1\n"
+            "\tlocal payload = json.encode({\n"
+            "\t\tseq = doomnet_song_seq,\n"
+            "\t\ttitle = tostring(title or \"\"),\n"
+            "\t\tartist = tostring(artist or \"\"),\n"
+            "\t\tplace = tostring(place or \"topMiddle\"),\n"
+            "\t})\n"
+            "\tlocal wrote = pcall(utils.write_file, fs.join(dataDir, \"song_popup.json\"), payload)\n"
+            "\tif not wrote then\n"
+            "\t\treturn json.encode({ ok = false })\n"
+            "\tend\n"
+            "\treturn json.encode({ ok = true })\n"
+            "end\n"
+            "\n"
+            "function get_settings()\n";
+        const size_t song_popup_at = source.find(old_song_popup);
+        if (song_popup_at == std::string::npos) {
+            if (source.find("get_settings") != std::string::npos) {
+                log_event(L"warn", L"lua", L"The player did not expose get_settings in the usual place, so the song display cannot be told a song changed.");
+            }
+        } else {
+            source.replace(song_popup_at, old_song_popup.size(), new_song_popup);
         }
         const std::string old_sync =
             "local function sync_assets_to_steamui()\n"

@@ -1,0 +1,511 @@
+#include "song_popup.h"
+
+#include "json_wire.h"
+#include "log.h"
+#include "wide_io.h"
+
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+
+#include <algorithm>
+#include <string>
+
+#pragma comment(lib, "gdiplus.lib")
+
+namespace doomnet {
+
+namespace {
+
+constexpr double kEnterSeconds = 0.4;
+constexpr double kHoldSeconds = 4.2;
+constexpr double kExitSeconds = 0.4;
+
+SongPopupModel g_model;
+uint64_t g_seen_seq = 0;
+ULONGLONG g_settings_stamp = 0;
+HWND g_window = nullptr;
+UINT_PTR g_timer = 0;
+DWORD g_last_tick = 0;
+ULONG_PTR g_gdi_token = 0;
+bool g_gdi_started = false;
+bool g_logged_window = false;
+COLORREF g_accent = RGB(102, 192, 244);
+
+std::wstring utf8_to_wide(const std::string& text) {
+    if (text.empty()) {
+        return {};
+    }
+    const int needed = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    if (needed <= 0) {
+        return {};
+    }
+    std::wstring wide(static_cast<size_t>(needed), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), needed);
+    return wide;
+}
+
+COLORREF color_from_hex(const std::string& hex, COLORREF fallback) {
+    if (hex.size() != 7 || hex[0] != '#') {
+        return fallback;
+    }
+    auto nibble = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9') {
+            return ch - '0';
+        }
+        if (ch >= 'a' && ch <= 'f') {
+            return ch - 'a' + 10;
+        }
+        if (ch >= 'A' && ch <= 'F') {
+            return ch - 'A' + 10;
+        }
+        return -1;
+    };
+    int bytes[3] = {};
+    for (int i = 0; i < 3; ++i) {
+        const int hi = nibble(hex[static_cast<size_t>(1 + i * 2)]);
+        const int lo = nibble(hex[static_cast<size_t>(2 + i * 2)]);
+        if (hi < 0 || lo < 0) {
+            return fallback;
+        }
+        bytes[i] = hi * 16 + lo;
+    }
+    return RGB(bytes[0], bytes[1], bytes[2]);
+}
+
+COLORREF accent_from_settings(const std::string& json) {
+    Json parsed;
+    std::string error;
+    if (!json_parse(json, parsed, error)) {
+        return RGB(102, 192, 244);
+    }
+    const std::string theme = parsed.key_string("uiColorTheme");
+    if (theme == "red") {
+        return RGB(179, 50, 50);
+    }
+    if (theme == "blue") {
+        return RGB(61, 139, 253);
+    }
+    if (theme == "green") {
+        return RGB(61, 155, 74);
+    }
+    if (theme == "custom") {
+        return color_from_hex(parsed.key_string("uiCustomColor"), RGB(179, 50, 50));
+    }
+    return RGB(102, 192, 244);
+}
+
+void begin_exit(SongPopupModel& model) {
+    if (model.phase == SongPopupPhase::Exit || model.phase == SongPopupPhase::Idle) {
+        return;
+    }
+    model.exit_from = model.shown;
+    model.phase = SongPopupPhase::Exit;
+    model.phase_time = 0;
+}
+
+void begin_enter(SongPopupModel& model, const SongPopupShow& show) {
+    model.phase = SongPopupPhase::Enter;
+    model.phase_time = 0;
+    model.shown = 0;
+    model.exit_from = 1;
+    model.place = show.place;
+    model.title = show.title;
+    model.artist = show.artist;
+    model.has_pending = false;
+}
+
+void premultiply(void* bits, int width, int height) {
+    auto* pixels = static_cast<uint32_t*>(bits);
+    const int count = width * height;
+    for (int i = 0; i < count; ++i) {
+        const uint32_t pixel = pixels[i];
+        const uint32_t alpha = (pixel >> 24) & 255u;
+        const uint32_t red = ((pixel >> 16) & 255u) * alpha / 255u;
+        const uint32_t green = ((pixel >> 8) & 255u) * alpha / 255u;
+        const uint32_t blue = (pixel & 255u) * alpha / 255u;
+        pixels[i] = (alpha << 24) | (red << 16) | (green << 8) | blue;
+    }
+}
+
+RECT monitor_of_foreground() {
+    HWND foreground = GetForegroundWindow();
+    HMONITOR monitor = MonitorFromWindow(foreground != nullptr ? foreground : GetDesktopWindow(), MONITOR_DEFAULTTONEAREST);
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    if (monitor == nullptr || !GetMonitorInfoW(monitor, &info)) {
+        RECT fallback = {0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+        return fallback;
+    }
+    return info.rcMonitor;
+}
+
+void paint_popup() {
+    if (g_window == nullptr || g_model.phase == SongPopupPhase::Idle) {
+        return;
+    }
+    const RECT monitor = monitor_of_foreground();
+    const int panel_w = 460;
+    const int panel_h = 78;
+    const int margin = 28;
+    int rest_x = monitor.left + (monitor.right - monitor.left - panel_w) / 2;
+    int rest_y = monitor.top + margin;
+    if (g_model.place == SongPopupPlace::TopLeft || g_model.place == SongPopupPlace::BottomLeft) {
+        rest_x = monitor.left + margin;
+    } else if (g_model.place == SongPopupPlace::TopRight || g_model.place == SongPopupPlace::BottomRight) {
+        rest_x = monitor.right - margin - panel_w;
+    }
+    if (song_popup_from_bottom(g_model.place)) {
+        rest_y = monitor.bottom - margin - panel_h;
+    }
+    const double eased = song_popup_ease(g_model.shown);
+    const int travel = static_cast<int>((1.0 - eased) * panel_h);
+    const int y = song_popup_from_bottom(g_model.place) ? rest_y + travel : rest_y - travel;
+    const int alpha = static_cast<int>(eased * 235.0);
+
+    HDC screen = GetDC(nullptr);
+    HDC memory = CreateCompatibleDC(screen);
+    BITMAPINFO info = {};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = panel_w;
+    info.bmiHeader.biHeight = -panel_h;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP dib = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HGDIOBJ previous = SelectObject(memory, dib);
+
+    if (g_gdi_started && dib != nullptr && bits != nullptr) {
+        Gdiplus::Graphics graphics(memory);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
+        graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
+        Gdiplus::GraphicsPath path;
+        const int radius = 12;
+        const int right = panel_w - 1;
+        const int bottom = panel_h - 1;
+        path.AddArc(1, 1, radius, radius, 180, 90);
+        path.AddArc(right - radius, 1, radius, radius, 270, 90);
+        path.AddArc(right - radius, bottom - radius, radius, radius, 0, 90);
+        path.AddArc(1, bottom - radius, radius, radius, 90, 90);
+        path.CloseFigure();
+        Gdiplus::SolidBrush fill(Gdiplus::Color(static_cast<BYTE>(alpha), 22, 24, 28));
+        graphics.FillPath(&fill, &path);
+        Gdiplus::Pen edge(Gdiplus::Color(static_cast<BYTE>(alpha), GetRValue(g_accent), GetGValue(g_accent), GetBValue(g_accent)), 2.0f);
+        graphics.DrawPath(&edge, &path);
+
+        const int pad = 18;
+        const int view_w = panel_w - pad * 2;
+        Gdiplus::Font title_font(L"Arial", 18, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+        Gdiplus::Font artist_font(L"Arial", 13, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+        Gdiplus::SolidBrush title_brush(Gdiplus::Color(static_cast<BYTE>(alpha), 255, 255, 255));
+        Gdiplus::SolidBrush artist_brush(Gdiplus::Color(static_cast<BYTE>(std::min(alpha, 210)), 196, 202, 210));
+        const std::wstring title = utf8_to_wide(g_model.title.empty() ? "Unknown" : g_model.title);
+        const std::wstring artist = utf8_to_wide(g_model.artist);
+        Gdiplus::RectF title_box;
+        graphics.MeasureString(title.c_str(), -1, &title_font, Gdiplus::PointF(0, 0), &title_box);
+        const double hold = g_model.phase == SongPopupPhase::Hold ? g_model.phase_time : 0;
+        const double scroll = song_popup_scroll(title_box.Width, static_cast<double>(view_w), hold);
+        graphics.SetClip(Gdiplus::Rect(pad, 10, view_w, panel_h - 16));
+        const float title_y = artist.empty() ? 26.0f : 14.0f;
+        graphics.DrawString(title.c_str(), -1, &title_font, Gdiplus::PointF(static_cast<float>(pad) - static_cast<float>(scroll), title_y), &title_brush);
+        if (!artist.empty()) {
+            graphics.DrawString(artist.c_str(), -1, &artist_font, Gdiplus::PointF(static_cast<float>(pad), 42.0f), &artist_brush);
+        }
+        graphics.ResetClip();
+        premultiply(bits, panel_w, panel_h);
+    }
+
+    if (dib != nullptr && bits != nullptr && screen != nullptr) {
+        POINT origin = {rest_x, y};
+        SIZE size = {panel_w, panel_h};
+        POINT source = {0, 0};
+        BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+        UpdateLayeredWindow(g_window, screen, &origin, &size, memory, &source, 0, &blend, ULW_ALPHA);
+    }
+    SelectObject(memory, previous);
+    DeleteObject(dib);
+    DeleteDC(memory);
+    ReleaseDC(nullptr, screen);
+}
+
+void ensure_window() {
+    if (g_window != nullptr) {
+        return;
+    }
+    if (!g_gdi_started) {
+        Gdiplus::GdiplusStartupInput input;
+        if (Gdiplus::GdiplusStartup(&g_gdi_token, &input, nullptr) != Gdiplus::Ok) {
+            if (!g_logged_window) {
+                log_event(L"warn", L"popup", L"The song display could not start its drawing, so song changes stay on the player only.");
+                g_logged_window = true;
+            }
+            return;
+        }
+        g_gdi_started = true;
+    }
+    WNDCLASSW window_class = {};
+    window_class.lpfnWndProc = [](HWND window, UINT message, WPARAM wparam, LPARAM lparam) -> LRESULT {
+        if (message == WM_TIMER) {
+            const DWORD now = GetTickCount();
+            double dt = g_last_tick == 0 ? 0.016 : static_cast<double>(now - g_last_tick) / 1000.0;
+            if (dt > 0.1) {
+                dt = 0.1;
+            }
+            g_last_tick = now;
+            song_popup_advance(g_model, dt);
+            if (g_model.phase == SongPopupPhase::Idle) {
+                KillTimer(window, g_timer);
+                g_timer = 0;
+                ShowWindow(window, SW_HIDE);
+                return 0;
+            }
+            paint_popup();
+            return 0;
+        }
+        if (message == WM_NCHITTEST) {
+            return HTTRANSPARENT;
+        }
+        return DefWindowProcW(window, message, wparam, lparam);
+    };
+    window_class.hInstance = GetModuleHandleW(nullptr);
+    window_class.lpszClassName = L"DoomNetSongPopup";
+    RegisterClassW(&window_class);
+    g_window = CreateWindowExW(
+        WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        L"DoomNetSongPopup",
+        L"",
+        WS_POPUP,
+        0,
+        0,
+        460,
+        78,
+        nullptr,
+        nullptr,
+        window_class.hInstance,
+        nullptr);
+    if (g_window == nullptr && !g_logged_window) {
+        log_event(L"warn", L"popup", L"The song display window was not created, so song changes stay on the player only.");
+        g_logged_window = true;
+    }
+}
+
+void show_model() {
+    if (g_model.phase == SongPopupPhase::Idle) {
+        return;
+    }
+    ensure_window();
+    if (g_window == nullptr) {
+        return;
+    }
+    ShowWindow(g_window, SW_SHOWNOACTIVATE);
+    if (g_timer == 0) {
+        g_last_tick = GetTickCount();
+        g_timer = SetTimer(g_window, 1, 16, nullptr);
+    }
+    paint_popup();
+}
+
+ULONGLONG file_stamp(const std::wstring& path) {
+    WIN32_FILE_ATTRIBUTE_DATA info = {};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)) {
+        return 0;
+    }
+    ULARGE_INTEGER stamp = {};
+    stamp.HighPart = info.ftLastWriteTime.dwHighDateTime;
+    stamp.LowPart = info.ftLastWriteTime.dwLowDateTime;
+    return stamp.QuadPart;
+}
+
+}  // namespace
+
+SongPopupPlace song_popup_place_from(const std::string& value) {
+    if (value == "off") {
+        return SongPopupPlace::Off;
+    }
+    if (value == "bottomMiddle") {
+        return SongPopupPlace::BottomMiddle;
+    }
+    if (value == "bottomRight") {
+        return SongPopupPlace::BottomRight;
+    }
+    if (value == "bottomLeft") {
+        return SongPopupPlace::BottomLeft;
+    }
+    if (value == "topRight") {
+        return SongPopupPlace::TopRight;
+    }
+    if (value == "topLeft") {
+        return SongPopupPlace::TopLeft;
+    }
+    if (value == "topMiddle") {
+        return SongPopupPlace::TopMiddle;
+    }
+    return SongPopupPlace::TopMiddle;
+}
+
+bool song_popup_from_bottom(SongPopupPlace place) {
+    return place == SongPopupPlace::BottomMiddle || place == SongPopupPlace::BottomLeft || place == SongPopupPlace::BottomRight;
+}
+
+double song_popup_ease(double shown) {
+    if (shown < 0) {
+        shown = 0;
+    } else if (shown > 1) {
+        shown = 1;
+    }
+    return shown * shown * (3.0 - 2.0 * shown);
+}
+
+double song_popup_scroll(double text_width, double view_width, double hold_elapsed) {
+    if (text_width <= view_width || hold_elapsed <= 0.6) {
+        return 0;
+    }
+    const double travel = text_width - view_width;
+    double moved = (hold_elapsed - 0.6) * 30.0;
+    if (moved > travel) {
+        moved = travel;
+    }
+    return moved;
+}
+
+void song_popup_request(SongPopupModel& model, const SongPopupShow& show) {
+    if (show.place == SongPopupPlace::Off) {
+        model.has_pending = false;
+        begin_exit(model);
+        return;
+    }
+    if (model.phase == SongPopupPhase::Idle) {
+        begin_enter(model, show);
+        return;
+    }
+    if (model.phase == SongPopupPhase::Exit) {
+        model.pending = show;
+        model.has_pending = true;
+        return;
+    }
+    model.pending = show;
+    model.has_pending = true;
+    begin_exit(model);
+}
+
+void song_popup_advance(SongPopupModel& model, double dt) {
+    if (dt < 0) {
+        dt = 0;
+    }
+    if (model.phase == SongPopupPhase::Idle) {
+        return;
+    }
+    model.phase_time += dt;
+    if (model.phase == SongPopupPhase::Enter) {
+        const double t = model.phase_time / kEnterSeconds;
+        if (t >= 1.0 - 1e-9) {
+            const double extra = model.phase_time - kEnterSeconds;
+            model.shown = 1;
+            model.phase = SongPopupPhase::Hold;
+            model.phase_time = 0;
+            if (extra > 0) {
+                song_popup_advance(model, extra);
+            }
+            return;
+        }
+        model.shown = t;
+        return;
+    }
+    if (model.phase == SongPopupPhase::Hold) {
+        if (model.phase_time + 1e-9 >= kHoldSeconds) {
+            const double extra = model.phase_time - kHoldSeconds;
+            model.shown = 1;
+            model.exit_from = 1;
+            model.phase = SongPopupPhase::Exit;
+            model.phase_time = 0;
+            if (extra > 0) {
+                song_popup_advance(model, extra);
+            }
+        }
+        return;
+    }
+    const double t = model.phase_time / kExitSeconds;
+    if (t >= 1.0 - 1e-9) {
+        const double extra = model.phase_time - kExitSeconds;
+        model.shown = 0;
+        if (model.has_pending) {
+            const SongPopupShow next = model.pending;
+            model.has_pending = false;
+            begin_enter(model, next);
+            if (extra > 0) {
+                song_popup_advance(model, extra);
+            }
+            return;
+        }
+        model.phase = SongPopupPhase::Idle;
+        model.phase_time = 0;
+        return;
+    }
+    model.shown = model.exit_from * (1.0 - t);
+}
+
+void song_popup_poll(const std::wstring& root) {
+    const std::wstring settings_path = root + L"\\player\\backend\\data\\settings.json";
+    const ULONGLONG settings_stamp = file_stamp(settings_path);
+    if (settings_stamp != 0 && settings_stamp != g_settings_stamp) {
+        g_settings_stamp = settings_stamp;
+        std::string settings;
+        std::wstring error;
+        if (read_entire_file(settings_path, settings, error)) {
+            Json parsed;
+            std::string parse_error;
+            if (json_parse(settings, parsed, parse_error)) {
+                g_accent = accent_from_settings(settings);
+                const std::string place = parsed.key_string("songPopupPlace");
+                if (place == "off") {
+                    SongPopupShow dismiss;
+                    dismiss.place = SongPopupPlace::Off;
+                    song_popup_request(g_model, dismiss);
+                }
+            }
+        }
+    }
+
+    const std::wstring popup_path = root + L"\\player\\backend\\data\\song_popup.json";
+    std::string body;
+    std::wstring error;
+    if (read_entire_file(popup_path, body, error)) {
+        Json parsed;
+        std::string parse_error;
+        if (json_parse(body, parsed, parse_error)) {
+            const Json* seq = parsed.find("seq");
+            const uint64_t number = seq != nullptr && seq->type == Json::Type::Number ? static_cast<uint64_t>(seq->n) : 0;
+            if (number != 0 && number != g_seen_seq) {
+                g_seen_seq = number;
+                SongPopupShow show;
+                show.seq = number;
+                show.title = parsed.key_string("title");
+                show.artist = parsed.key_string("artist");
+                show.place = song_popup_place_from(parsed.key_string("place"));
+                if (show.place != SongPopupPlace::Off) {
+                    song_popup_request(g_model, show);
+                }
+            }
+        }
+    }
+    show_model();
+}
+
+void song_popup_stop() {
+    if (g_window != nullptr) {
+        if (g_timer != 0) {
+            KillTimer(g_window, g_timer);
+            g_timer = 0;
+        }
+        DestroyWindow(g_window);
+        g_window = nullptr;
+    }
+    if (g_gdi_started) {
+        Gdiplus::GdiplusShutdown(g_gdi_token);
+        g_gdi_started = false;
+    }
+}
+
+}  // namespace doomnet

@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261130-version-1.26.1-eq-glide\"";
+    const std::string new_rev = "var ASSET_REV = \"20261130-version-1.27.0-song-popup\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261130-version-1.26.1-eq-glide") == std::string::npos) {
+        if (text.find("20261130-version-1.27.0-song-popup") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.26.1\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.27.0\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6134,6 +6134,83 @@ std::string patched_player_ui_text() {
             ui.erase(duplicate, equalizer_at - duplicate);
         }
     }
+    const std::string old_announce = "\t\tonEngineEvent: function (event) {\n";
+    const std::string new_announce =
+        "\t\tdoomnetAnnounceSong: function (event) {\n"
+        "\t\t\tif (!event || event.type !== \"track-changed\" || !App.engine) {\n"
+        "\t\t\t\treturn;\n"
+        "\t\t\t}\n"
+        "\t\t\tif (!App.engine.wantPlaying && !App.engine.isPlaying) {\n"
+        "\t\t\t\treturn;\n"
+        "\t\t\t}\n"
+        "\t\t\tvar trackId = event.trackId || App.engine.currentTrackId();\n"
+        "\t\t\tif (!trackId) {\n"
+        "\t\t\t\treturn;\n"
+        "\t\t\t}\n"
+        "\t\t\tvar duration = Number(event.duration) || 0;\n"
+        "\t\t\tif (duration > 0 && trackId === UI.doomnetAnnouncedId) {\n"
+        "\t\t\t\treturn;\n"
+        "\t\t\t}\n"
+        "\t\t\tUI.doomnetAnnouncedId = trackId;\n"
+        "\t\t\tvar place = App.settings.songPopupPlace || \"topMiddle\";\n"
+        "\t\t\tif (place === \"off\") {\n"
+        "\t\t\t\treturn;\n"
+        "\t\t\t}\n"
+        "\t\t\tvar track = trackById(trackId);\n"
+        "\t\t\tvar title = track && track.title ? track.title : \"Unknown\";\n"
+        "\t\t\tvar artist = track && track.artist ? track.artist : \"\";\n"
+        "\t\t\tcallServer(\"doomnet_song_changed\", [title, artist, place]).catch(function () {});\n"
+        "\t\t},\n"
+        "\n"
+        "\t\tonEngineEvent: function (event) {\n";
+    const size_t announce_at = ui.find(old_announce);
+    if (announce_at != std::string::npos) {
+        ui.replace(announce_at, old_announce.size(), new_announce);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not handle track changes in the usual place, so the song display cannot hear a new song.");
+    }
+    const std::string old_track_hook = "\t\t\tif (event.type === \"track-changed\") {\n\t\t\t\tvar liveId = event.trackId || (App.engine && App.engine.currentTrackId());\n";
+    const std::string new_track_hook = "\t\t\tif (event.type === \"track-changed\") {\n\t\t\t\tUI.doomnetAnnounceSong(event);\n\t\t\t\tvar liveId = event.trackId || (App.engine && App.engine.currentTrackId());\n";
+    const size_t track_hook_at = ui.find(old_track_hook);
+    if (track_hook_at != std::string::npos) {
+        ui.replace(track_hook_at, old_track_hook.size(), new_track_hook);
+    }
+    const std::string old_motion =
+        "Off also stops automatic title crawling.\"\n"
+        "\t\t\t\t)\n"
+        "\t\t\t);\n"
+        "\t\t\t});\n";
+    const std::string new_motion =
+        "Off also stops automatic title crawling.\"\n"
+        "\t\t\t\t)\n"
+        "\t\t\t);\n"
+        "\t\t\tif (!App.settings.songPopupPlace) {\n"
+        "\t\t\t\tApp.settings.songPopupPlace = \"topMiddle\";\n"
+        "\t\t\t}\n"
+        "\t\t\tsection.appendChild(\n"
+        "\t\t\t\tUI.settingsSelectRow(\n"
+        "\t\t\t\t\t\"songPopupPlace\",\n"
+        "\t\t\t\t\t\"In-Game Display\",\n"
+        "\t\t\t\t\t[\n"
+        "\t\t\t\t\t\t{ value: \"off\", label: \"Off\" },\n"
+        "\t\t\t\t\t\t{ value: \"topMiddle\", label: \"Top-Middle\" },\n"
+        "\t\t\t\t\t\t{ value: \"bottomMiddle\", label: \"Bottom-Middle\" },\n"
+        "\t\t\t\t\t\t{ value: \"bottomRight\", label: \"Bottom-Right\" },\n"
+        "\t\t\t\t\t\t{ value: \"bottomLeft\", label: \"Bottom-Left\" },\n"
+        "\t\t\t\t\t\t{ value: \"topRight\", label: \"Top-Right\" },\n"
+        "\t\t\t\t\t\t{ value: \"topLeft\", label: \"Top-Left\" },\n"
+        "\t\t\t\t\t],\n"
+        "\t\t\t\t\t\"Shows The Song Title And Artist When A Song Changes\"\n"
+        "\t\t\t\t)\n"
+        "\t\t\t);\n"
+        "\t\t\tsection.appendChild(el(\"div\", \"smp-hint\", { text: \"Does Not Show Over Games In Exclusive Fullscreen\" }));\n"
+        "\t\t\t});\n";
+    const size_t motion_at = ui.find(old_motion);
+    if (motion_at != std::string::npos) {
+        ui.replace(motion_at, old_motion.size(), new_motion);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not draw the Motion setting in the usual place, so In-Game Display has nowhere to sit.");
+    }
     return ui;
 }
 
@@ -6373,6 +6450,7 @@ std::string patched_player_audio_engine_text() {
         "\t\tthis.variableEqVolumeEnabled = false;\n"
         "\t\tthis.variableEqDuckStrength = 0.8;\n"
         "\t\tthis.eqDuckAmount = 0;\n"
+        "\t\tthis.eqDuckAt = 0;\n"
         "\t\tthis.targetLufs = DEFAULT_TARGET_LUFS;\n";
     const size_t norm_flag_at = engine.find(old_norm_flag);
     if (norm_flag_at != std::string::npos) {
@@ -6651,15 +6729,30 @@ std::string patched_player_audio_engine_text() {
         "\t\t\tif (!isFinite(rawAmount)) {\n"
         "\t\t\t\trawAmount = 0;\n"
         "\t\t\t}\n"
-        "\t\t\tvar amount = 1 - (1 - rawAmount) * (1 - rawAmount);\n"
-        "\t\t\tvar eqRecovering = amount < (this.eqDuckAmount || 0);\n"
-        "\t\t\tvar eqTau = eqRecovering ? 0.9 : 0.2;\n"
+        "\t\t\tvar nowMs = Date.now();\n"
+        "\t\t\tvar dt = this.eqDuckAt ? (nowMs - this.eqDuckAt) / 1000 : 0;\n"
+        "\t\t\tif (dt < 0 || dt > 0.25) {\n"
+        "\t\t\t\tdt = 0;\n"
+        "\t\t\t}\n"
+        "\t\t\tthis.eqDuckAt = nowMs;\n"
+        "\t\t\tvar current = this.eqDuckAmount || 0;\n"
+        "\t\t\tvar amount = rawAmount;\n"
+        "\t\t\tvar returning = rawAmount < current;\n"
+        "\t\t\tif (returning) {\n"
+        "\t\t\t\tvar returnSeconds = 2;\n"
+        "\t\t\t\tamount = Math.max(rawAmount, current - dt / returnSeconds);\n"
+        "\t\t\t}\n"
         "\t\t\tthis.eqDuckAmount = amount;\n"
         "\t\t\tvar glide = this.variableEqGains(amount);\n"
         "\t\t\tvar bandIndex;\n"
         "\t\t\tfor (bandIndex = 0; bandIndex < this.eqFilters.length; bandIndex++) {\n"
         "\t\t\t\tvar bandGain = clamp(Number(glide[bandIndex]) || 0, -12, 12);\n"
-        "\t\t\t\tthis.eqFilters[bandIndex].gain.setTargetAtTime(bandGain, eqNow, eqTau);\n"
+        "\t\t\t\tthis.eqFilters[bandIndex].gain.cancelScheduledValues(eqNow);\n"
+        "\t\t\t\tif (returning) {\n"
+        "\t\t\t\t\tthis.eqFilters[bandIndex].gain.setValueAtTime(bandGain, eqNow);\n"
+        "\t\t\t\t} else {\n"
+        "\t\t\t\t\tthis.eqFilters[bandIndex].gain.setTargetAtTime(bandGain, eqNow, 0.2);\n"
+        "\t\t\t\t}\n"
         "\t\t\t}\n"
         "\t\t\tif (this.variableEqVolumeEnabled) {\n"
         "\t\t\t\tvar target = clamp((Number(duckDb) || 0) * (Number(this.variableEqDuckStrength) || 0), eqProfile.maxDuckDb, 0);\n"

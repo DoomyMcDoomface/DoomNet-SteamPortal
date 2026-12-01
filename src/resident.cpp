@@ -12,6 +12,7 @@
 #include "payload.h"
 #include "pipe_session.h"
 #include "skin_page.h"
+#include "song_popup.h"
 #include "state_thread.h"
 #include "steam_attach.h"
 #include "streamtunes_identity.h"
@@ -320,6 +321,7 @@ void run_attach(HANDLE stop, const std::wstring& root, const std::wstring& steam
     ULONGLONG update_checked = GetTickCount64();
     bool saw_steam = false;
     while (!stop_requested(stop, root)) {
+        song_popup_poll(root);
         if (GetTickCount64() - update_checked >= 60ull * 60ull * 1000ull) {
             update_checked = GetTickCount64();
             const std::wstring running_steam = !config.steam_path.empty() ? config.steam_path : steam;
@@ -393,6 +395,7 @@ void run_attach(HANDLE stop, const std::wstring& root, const std::wstring& steam
     if (page_up) {
         page.stop();
     }
+    song_popup_stop();
     global_keys_stop();
     if (host_up) {
         browser->stop();
@@ -513,6 +516,7 @@ void run_resident(StartupMode mode, const std::wstring& root, const std::wstring
     for (;;) {
         if (host_up) {
             global_keys_poll();
+            song_popup_poll(root);
         }
         // The keyboard hook is delivered on this thread. A plain wait would
         // miss the key and Windows would pass it to the focused program.
@@ -573,6 +577,7 @@ void run_resident(StartupMode mode, const std::wstring& root, const std::wstring
         }
     }
 
+    song_popup_stop();
     global_keys_stop();
     if (host_up) {
         browser->stop();

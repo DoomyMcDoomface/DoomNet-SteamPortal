@@ -17,6 +17,7 @@
 #include "pipe_session.h"
 #include "shortcut.h"
 #include "skin_page.h"
+#include "song_popup.h"
 #include "steam_attach.h"
 #include "steam_discover.h"
 #include "state_thread.h"
@@ -1206,7 +1207,7 @@ void test_skin_page() {
     check(boot.find("stableSince") != std::string::npos, "boot script no longer waits for the library grid to finish its first pass");
     check(boot.find("wantsPlayer") != std::string::npos, "boot script no longer inserts the player on the Steam window");
     check(boot.find("win.__doomnetStore = window.__doomnetStore") != std::string::npos, "the Steam window does not receive the Store record, so an installed skin is shown as not installed");
-    check(boot.find("20261130-version-1.26.1-eq-glide") != std::string::npos && boot.find("20261027-version-1.15.0") == std::string::npos, "Steam still loads the player as version 1.15.0");
+    check(boot.find("20261130-version-1.27.0-song-popup") != std::string::npos && boot.find("20261027-version-1.15.0") == std::string::npos, "Steam still loads the player as version 1.15.0");
     check(boot.find("doomnetBindingReady") != std::string::npos && boot.find("if (!doomnetBindingReady)") != std::string::npos, "the boot script still returns before the skin when the binding is already installed");
     check(boot.find("win.__doomnetPartyConfig = window.__doomnetPartyConfig") != std::string::npos && boot.find("win.DoomNetStreamTunes = window.DoomNetStreamTunes") != std::string::npos, "the Steam window does not receive StreamTunes, so the listening-party button never appears");
     check(boot.find("doomnet-steamtunes-tab") != std::string::npos, "boot script does not add a SteamTunes tab");
@@ -1308,13 +1309,13 @@ void test_skin_page() {
               patched_ui.find("Leave the current party before starting one") != std::string::npos &&
               patched_ui.find("startHost && UI.doomnetListenerParty()") != std::string::npos,
           "a listener session does not replace Now Playing or restore the local player on Leave Session");
-    check(patched_ui.find("var PLUGIN_VERSION = \"1.26.1\"") != std::string::npos && patched_ui.find("var PLUGIN_VERSION = \"1.15.0\"") == std::string::npos && patched_ui.find("Start Listening Party") != std::string::npos && patched_ui.find("tagCount") != std::string::npos && patched_ui.find("UI.overlaySearchTimer") != std::string::npos && patched_ui.find("queueReorder: !UI.currentShuffle()") != std::string::npos && patched_ui.find("queueReorder: slice.window === UI.NP_LINEAR_WINDOW") != std::string::npos, "the About version is still 1.22.2, or Up Next can still be reordered while shuffle is on");
+    check(patched_ui.find("var PLUGIN_VERSION = \"1.27.0\"") != std::string::npos && patched_ui.find("var PLUGIN_VERSION = \"1.15.0\"") == std::string::npos && patched_ui.find("Start Listening Party") != std::string::npos && patched_ui.find("tagCount") != std::string::npos && patched_ui.find("UI.overlaySearchTimer") != std::string::npos && patched_ui.find("queueReorder: !UI.currentShuffle()") != std::string::npos && patched_ui.find("queueReorder: slice.window === UI.NP_LINEAR_WINDOW") != std::string::npos, "the About version is still 1.22.2, or Up Next can still be reordered while shuffle is on");
     check(patched_ui.find("text: \"Shuffle Artist\"") != std::string::npos && patched_ui.find("function tracksForArtistAlbums()") != std::string::npos && patched_ui.find("function shuffledArtistTracks(list)") != std::string::npos && patched_ui.find("var startAt = Math.floor(Math.random() * pool.length);") != std::string::npos && patched_ui.find("pool.unshift(first);") != std::string::npos && patched_ui.find("UI.enqueueTracks(artistTracks);") == std::string::npos && patched_ui.find("UI.playTracks(artistTracks, 0);") != std::string::npos && patched_ui.find("Engine.applyCommand({ action: \"shuffle\", value: false });") != std::string::npos && patched_ui.find("UI.playTracks(artistTracks, 0);\n\t\t\t\tEngine.applyCommand({ action: \"shuffle\", value: true });") != std::string::npos && patched_ui.find("smp-artist-order-dir") != std::string::npos && patched_ui.find("current.dir === \"desc\" ? \"asc\" : \"desc\"") != std::string::npos && doomnet::patched_player_css_text().find(".smp-artist-order-dir{margin:0;width:28px;") != std::string::npos && patched_ui.find("hoverIndex = artistAlbumIndexAt(page, grid, event.clientX, event.clientY);") != std::string::npos && patched_ui.find("function orderArtistAlbums(cards)") != std::string::npos && patched_ui.find("allCards = orderArtistAlbums(allCards);") != std::string::npos && patched_ui.find("[\"year\", \"Year\"]") != std::string::npos && patched_ui.find("[\"custom\", \"Custom\"]") != std::string::npos && patched_ui.find("record.mode = \"custom\"") != std::string::npos && doomnet::patched_player_css_text().find(".smp-drill-bar .smp-artist-queue-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin-left:auto;flex:0 1 auto;overflow:visible;max-width:none;white-space:normal;}") != std::string::npos && doomnet::patched_player_css_text().find(".smp-view-library .smp-drill-bar{position:relative;z-index:8;}") != std::string::npos && doomnet::patched_player_css_text().find(".smp-drill-bar .smp-artist-order{position:relative;margin:0;") != std::string::npos && doomnet::patched_player_css_text().find(".smp-artist-order-item.is-selected{background:var(--smp-accent);color:#fff;}") != std::string::npos && doomnet::patched_player_css_text().find(".smp-album-card.smp-album-draggable{cursor:grab;}") != std::string::npos, "an artist's albums cannot be ordered by title, year, or a custom drag order");
     check(patched_ui.find("text: \"Add Artist to Queue\"") != std::string::npos && patched_ui.find("text: \"Shuffle Artist to Queue\"") != std::string::npos && patched_ui.find("text: \"Add Discography To Playlist\"") != std::string::npos && patched_ui.find("UI.enqueueTracks(queuedArtistTracks);") != std::string::npos && patched_ui.find("UI.doomnetOpenPlaylistMenu(addDiscographyBtn, ids);") != std::string::npos && patched_ui.find("action: \"sprinkle\"") != std::string::npos && patched_ui.find("engine.sprinkle(") != std::string::npos && patched_engine.find("AudioEngine.prototype.sprinkle") != std::string::npos && patched_engine.find("if (spot <= index)") != std::string::npos, "an artist's songs cannot be added to the queue, mixed through it, or saved to a playlist");
     check(patched_ui.find("var miniArtist = document.documentElement.classList.contains(\"smp-ctx-overlay\");") != std::string::npos && patched_ui.find("text: \"Play Options\"") != std::string::npos && patched_ui.find("if (!miniArtist)") != std::string::npos && patched_ui.find("artistQueueActions.appendChild(playArtistBtn);") != std::string::npos && doomnet::patched_player_css_text().find("html.smp-ctx-overlay .smp-drill-bar .smp-artist-queue-actions{flex-wrap:nowrap;}") != std::string::npos, "the mini player still lays every artist button in a row");
     check(patched_ui.find("doomnet-artist-eye") != std::string::npos && patched_ui.find("getItem(\"smp-artist-extras-shown\") === \"1\"") != std::string::npos && patched_ui.find("doomnet-artist-extra") != std::string::npos && patched_ui.find("Show/Hide Extra Options For This Artist") != std::string::npos && doomnet::patched_player_css_text().find(".smp-artist-queue-actions.doomnet-artist-extras-off .doomnet-artist-extra{display:none;}") != std::string::npos && doomnet::patched_player_css_text().find("#doomnet-steamtunes-host .doomnet-flank-eye:hover::after{content:\"Show/Hide Extra Options For Now Playing\";display:block;}") != std::string::npos, "the eye beside an artist's name cannot hide the extra album buttons");
     check(patched_ui.find("\"Normalize Audio\"") != std::string::npos && patched_ui.find("Keeps Every Song At The Same Level") != std::string::npos && patched_ui.find("settingFlag(App.settings.normalizeAudioEnabled, true)") != std::string::npos && patched_engine.find("this.normalizeAudioEnabled ? 24") != std::string::npos && patched_engine.find("if (!this.normalizeAudioEnabled && entry.peak > 0)") != std::string::npos && patched_engine.find("measureLoudness(buffer, 30)") != std::string::npos && patched_engine.find("this.normalizeLatchDb") != std::string::npos && patched_engine.find("if (this.normalizeAudioEnabled) {\n\t\t\t\treturn;") != std::string::npos, "songs still change loudness in the middle of playback");
-    check(patched_engine.find("(Number(duckDb) || 0) / -8") != std::string::npos && patched_engine.find("var amount = 1 - (1 - rawAmount) * (1 - rawAmount);") != std::string::npos && patched_engine.find("var eqTau = eqRecovering ? 0.9 : 0.2;") != std::string::npos, "the EQ utility still snaps between presets instead of gliding");
+    check(patched_engine.find("(Number(duckDb) || 0) / -8") != std::string::npos && patched_engine.find("var returnSeconds = 2;") != std::string::npos && patched_engine.find("setTargetAtTime(bandGain, eqNow, 0.2)") != std::string::npos && patched_engine.find("setValueAtTime(bandGain, eqNow)") != std::string::npos, "the quiet EQ still snaps back instead of taking two seconds");
     {
         const size_t loudness_ui = patched_ui.find("renderLoudnessSettings: function");
         check(loudness_ui != std::string::npos && patched_ui.find("renderLoudnessSettings: function", loudness_ui + 1) == std::string::npos, "the old loudness settings are still drawn over the new ones");
@@ -1333,7 +1334,7 @@ void test_skin_page() {
         const size_t closed = kept.find("end");
         check(stop_copy != std::string::npos && guarded != std::string::npos && returned != std::string::npos && closed != std::string::npos && copy_again != std::string::npos && stop_copy < guarded && guarded < returned && returned < closed && closed < copy_again, "the player still copies version 1.15.0 over the 1.16.0 page");
     }
-    check(doomnet::patched_player_bootstrap_text().find("var ASSET_REV = \"20261130-version-1.26.1-eq-glide\"") != std::string::npos && doomnet::patched_player_bootstrap_text().find("20261027-version-1.15.0") == std::string::npos, "the player files are still cached as version 1.15.0");
+    check(doomnet::patched_player_bootstrap_text().find("var ASSET_REV = \"20261130-version-1.27.0-song-popup\"") != std::string::npos && doomnet::patched_player_bootstrap_text().find("20261027-version-1.15.0") == std::string::npos, "the player files are still cached as version 1.15.0");
     {
         const std::string refresh_source = "function library.regenerate_artwork()\nreturn library\n";
         const std::string refreshed = doomnet::patched_player_module("library", refresh_source);
@@ -1878,6 +1879,87 @@ void test_art_thumbs() {
 
 }  // namespace
 
+void test_song_popup() {
+    doomnet::SongPopupShow first;
+    first.title = "First";
+    first.place = doomnet::SongPopupPlace::TopMiddle;
+    doomnet::SongPopupModel one;
+    doomnet::song_popup_request(one, first);
+    doomnet::song_popup_advance(one, 5.0);
+    check(one.phase == doomnet::SongPopupPhase::Idle && one.shown == 0, "one song does not leave after five seconds");
+
+    doomnet::SongPopupModel top;
+    doomnet::song_popup_request(top, first);
+    doomnet::song_popup_advance(top, 0.2);
+    const double entered = top.shown;
+    doomnet::song_popup_advance(top, 0.2);
+    check(entered > 0.4 && entered < 0.6 && top.shown > entered && !doomnet::song_popup_from_bottom(top.place), "a top display does not come down into view");
+    doomnet::song_popup_advance(top, 4.2);
+    const double leaving = top.shown;
+    doomnet::song_popup_advance(top, 0.2);
+    check(top.phase == doomnet::SongPopupPhase::Exit && top.shown < leaving, "a top display does not go back up");
+
+    doomnet::SongPopupShow corner;
+    corner.title = "Corner";
+    corner.place = doomnet::SongPopupPlace::BottomRight;
+    doomnet::SongPopupModel bottom;
+    doomnet::song_popup_request(bottom, corner);
+    doomnet::song_popup_advance(bottom, 4.6);
+    const double bottom_shown = bottom.shown;
+    doomnet::song_popup_advance(bottom, 0.2);
+    check(doomnet::song_popup_from_bottom(bottom.place) && bottom.phase == doomnet::SongPopupPhase::Exit && bottom.shown < bottom_shown, "a bottom corner does not leave downward");
+
+    doomnet::SongPopupShow skipped;
+    skipped.title = "Next";
+    skipped.place = doomnet::SongPopupPlace::TopMiddle;
+    doomnet::SongPopupModel skip;
+    doomnet::song_popup_request(skip, first);
+    doomnet::song_popup_advance(skip, 2.0);
+    doomnet::song_popup_request(skip, skipped);
+    check(skip.phase == doomnet::SongPopupPhase::Exit && skip.title == "First", "a skip does not send the current song out");
+    doomnet::song_popup_advance(skip, 0.4);
+    check(skip.phase == doomnet::SongPopupPhase::Enter && skip.title == "Next", "a skipped song stays on screen");
+
+    doomnet::SongPopupModel partial;
+    doomnet::song_popup_request(partial, first);
+    doomnet::song_popup_advance(partial, 0.2);
+    const double mid = partial.shown;
+    doomnet::SongPopupShow other_corner;
+    other_corner.title = "Other";
+    other_corner.place = doomnet::SongPopupPlace::BottomLeft;
+    doomnet::song_popup_request(partial, other_corner);
+    check(partial.phase == doomnet::SongPopupPhase::Exit && partial.place == doomnet::SongPopupPlace::TopMiddle && partial.exit_from > 0.4 && partial.exit_from < 0.6, "a skip during the entrance jumps instead of reversing");
+    doomnet::song_popup_advance(partial, 0.2);
+    check(partial.shown < mid && partial.shown > 0, "a reversed entrance does not keep sliding for the full 0.4 seconds");
+
+    doomnet::SongPopupModel burst;
+    doomnet::song_popup_request(burst, first);
+    for (int i = 1; i <= 5; ++i) {
+        doomnet::SongPopupShow passed;
+        passed.title = std::to_string(i);
+        passed.place = doomnet::SongPopupPlace::TopMiddle;
+        doomnet::song_popup_request(burst, passed);
+    }
+    doomnet::song_popup_advance(burst, 0.4);
+    check(burst.phase == doomnet::SongPopupPhase::Enter && burst.title == "5", "rapid skips show songs that were passed");
+
+    check(doomnet::song_popup_scroll(100, 200, 2) == 0, "short text scrolls");
+    check(doomnet::song_popup_scroll(400, 200, 0.2) == 0, "text starts scrolling before the pause");
+    check(doomnet::song_popup_scroll(400, 200, 1.6) > 0, "long text never scrolls");
+
+    const std::string page = doomnet::patched_player_ui_text();
+    check(page.find("\"In-Game Display\"") != std::string::npos && page.find("Does Not Show Over Games In Exclusive Fullscreen") != std::string::npos, "In-Game Display is not in Appearance");
+    check(page.find("UI.doomnetAnnounceSong(event)") != std::string::npos && page.find("duration > 0 && trackId === UI.doomnetAnnouncedId") != std::string::npos && page.find("!App.engine.wantPlaying && !App.engine.isPlaying") != std::string::npos && page.find("place === \"off\"") != std::string::npos, "a song change is not announced, or a paused song is announced");
+    const std::string saved_place =
+        "\tmediaKeysEnabled = true,\n"
+        "\tmotionLevel = \"full\", -- full | reduced | off\n"
+        "\tmotionLevel = { full = true, reduced = true, off = true },\n";
+    const std::string saved = doomnet::patched_player_module("settings", saved_place);
+    check(saved.find("songPopupPlace = \"topMiddle\"") != std::string::npos && saved.find("bottomLeft = true") != std::string::npos && saved.find("topLeft = true") != std::string::npos, "In-Game Display is not saved, or a missing choice is not Top-Middle");
+    const std::string told = doomnet::patched_player_module("main", "function get_settings()\n");
+    check(told.find("function doomnet_song_changed") != std::string::npos && told.find("song_popup.json") != std::string::npos, "a song change is not written for the display");
+}
+
 int main() {
     test_paths();
     test_config();
@@ -1895,6 +1977,7 @@ int main() {
     test_launch_inject();
     test_skin_page();
     test_art_thumbs();
+    test_song_popup();
     test_stream_file();
     test_playback_queue();
     test_instance();

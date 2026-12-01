@@ -123,6 +123,7 @@ set(DOOMNET_CORE
     src/pipe_session.cpp
     src/skin_page.cpp
     src/art_thumbs.cpp
+    src/song_popup.cpp
 )
 
 set(DOOMNET_BOOT_INC "${CMAKE_CURRENT_BINARY_DIR}/generated/boot_script.inc")
