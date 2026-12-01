@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.2-game-sensitivity\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.3-eq-limits\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.28.2-game-sensitivity") == std::string::npos) {
+        if (text.find("20261201-version-1.28.3-eq-limits") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.2\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.3\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -5901,8 +5901,8 @@ std::string patched_player_ui_text() {
         "\t\t\t\tengine.variableEqFrom = App.settings.variableEqFrom || \"flat\";\n"
         "\t\t\t\tengine.variableEqTo = App.settings.variableEqTo || \"game\";\n"
         "\t\t\t\tengine.variableEqVolumeEnabled = settingFlag(App.settings.variableEqVolumeEnabled, false);\n"
-        "\t\t\t\tengine.variableEqDuckStrength = asSettingNumber(App.settings.variableEqDuckStrength, 0.8);\n"
-        "\t\t\t\tengine.variableEqDepth = asSettingNumber(App.settings.variableEqDepth, 1);\n"
+        "\t\t\t\tengine.variableEqDuckStrength = Math.min(1, asSettingNumber(App.settings.variableEqDuckStrength, 0.8));\n"
+        "\t\t\t\tengine.variableEqDepth = Math.min(2, asSettingNumber(App.settings.variableEqDepth, 1));\n"
         "\t\t\t\tengine.variableEqThresholdLufs = -20 - 30 * Math.max(0, Math.min(1, asSettingNumber(App.settings.variableEqSensitivity, 0.6)));\n";
     const size_t engine_norm_at = ui.find(old_engine_norm);
     if (engine_norm_at != std::string::npos) {
@@ -6026,7 +6026,7 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\tdependants.appendChild(\n"
         "\t\t\t\t\t\tUI.settingsSliderRow(\"duckStrength\", \"Ducking Strength\", {\n"
         "\t\t\t\t\t\t\tmin: 0,\n"
-        "\t\t\t\t\t\t\tmax: 2,\n"
+        "\t\t\t\t\t\t\tmax: 1,\n"
         "\t\t\t\t\t\t\tstep: 0.05,\n"
         "\t\t\t\t\t\t\tfallback: 0.8,\n"
         "\t\t\t\t\t\t\tformat: function (v) {\n"
@@ -6112,7 +6112,7 @@ std::string patched_player_ui_text() {
         "\t\t\t\tutilityDependants.appendChild(\n"
         "\t\t\t\t\tUI.settingsSliderRow(\"variableEqDepth\", \"EQ Depth\", {\n"
         "\t\t\t\t\t\tmin: 0.5,\n"
-        "\t\t\t\t\t\tmax: 3,\n"
+        "\t\t\t\t\t\tmax: 2,\n"
         "\t\t\t\t\t\tstep: 0.1,\n"
         "\t\t\t\t\t\tfallback: 1,\n"
         "\t\t\t\t\t\tformat: function (v) {\n"
@@ -6132,7 +6132,7 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\tutilityDependants.appendChild(\n"
         "\t\t\t\t\t\tUI.settingsSliderRow(\"variableEqDuckStrength\", \"Ducking Strength\", {\n"
         "\t\t\t\t\t\t\tmin: 0,\n"
-        "\t\t\t\t\t\t\tmax: 2,\n"
+        "\t\t\t\t\t\t\tmax: 1,\n"
         "\t\t\t\t\t\t\tstep: 0.05,\n"
         "\t\t\t\t\t\t\tfallback: 0.8,\n"
         "\t\t\t\t\t\t\tformat: function (v) {\n"
@@ -6817,7 +6817,7 @@ std::string patched_player_audio_engine_text() {
         "\t\t\t\t}\n"
         "\t\t\t}\n"
         "\t\t\tif (this.variableEqVolumeEnabled) {\n"
-        "\t\t\t\tvar target = clamp((Number(duckDb) || 0) * (Number(this.variableEqDuckStrength) || 0), -24, 0);\n"
+        "\t\t\t\tvar target = clamp((Number(duckDb) || 0) * (Number(this.variableEqDuckStrength) || 0), eqProfile.maxDuckDb, 0);\n"
         "\t\t\t\tvar volumeRecovering = target > this.currentDuckDb;\n"
         "\t\t\t\tvar volumeTau = volumeRecovering ? eqProfile.release : eqProfile.attack;\n"
         "\t\t\t\tthis.currentDuckDb = target;\n"
