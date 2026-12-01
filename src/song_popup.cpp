@@ -9,6 +9,7 @@
 #include <gdiplus.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -189,19 +190,6 @@ void begin_enter(SongPopupModel& model, const SongPopupShow& show) {
     model.has_pending = false;
 }
 
-void premultiply(void* bits, int width, int height) {
-    auto* pixels = static_cast<uint32_t*>(bits);
-    const int count = width * height;
-    for (int i = 0; i < count; ++i) {
-        const uint32_t pixel = pixels[i];
-        const uint32_t alpha = (pixel >> 24) & 255u;
-        const uint32_t red = ((pixel >> 16) & 255u) * alpha / 255u;
-        const uint32_t green = ((pixel >> 8) & 255u) * alpha / 255u;
-        const uint32_t blue = (pixel & 255u) * alpha / 255u;
-        pixels[i] = (alpha << 24) | (red << 16) | (green << 8) | blue;
-    }
-}
-
 RECT monitor_of_foreground() {
     HWND foreground = GetForegroundWindow();
     HMONITOR monitor = MonitorFromWindow(foreground != nullptr ? foreground : GetDesktopWindow(), MONITOR_DEFAULTTONEAREST);
@@ -282,13 +270,16 @@ void paint_popup() {
             g_art_path = g_model.art_path;
             g_art = g_art_path.empty() ? nullptr : load_art(utf8_to_wide(g_art_path));
         }
-        Gdiplus::Graphics graphics(memory);
+        // Draw straight into the premultiplied pixels of the window bitmap so
+        // edges and letters are not smeared by a later conversion.
+        Gdiplus::Bitmap surface(panel_w, panel_h, panel_w * 4, PixelFormat32bppPARGB, static_cast<BYTE*>(bits));
+        Gdiplus::Graphics graphics(&surface);
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
         graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
-        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
         graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
-        const float edge_width = static_cast<float>(std::max(1.5, 2.0 * scale));
+        const float edge_width = static_cast<float>(std::max(2, px(2)));
         const float radius = static_cast<float>(px(10));
         const float left = edge_width / 2;
         const float top = edge_width / 2;
@@ -328,7 +319,13 @@ void paint_popup() {
             text_left = pad + thumb + px(12);
         }
         const int text_right_pad = px(14);
-        const int view_w = panel_w - text_left - text_right_pad;
+        const int meter_bar = std::max(2, px(3));
+        const int meter_gap = std::max(2, px(3));
+        const int meter_bars = 7;
+        const int meter_w = meter_bars * meter_bar + (meter_bars - 1) * meter_gap;
+        const int meter_h = px(26);
+        const int meter_left = panel_w - text_right_pad - meter_w;
+        const int view_w = meter_left - px(14) - text_left;
         Gdiplus::Font title_font(L"Segoe UI", static_cast<float>(17.0 * scale), Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
         Gdiplus::Font artist_font(L"Segoe UI", static_cast<float>(13.0 * scale), Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
         Gdiplus::SolidBrush title_brush(Gdiplus::Color(static_cast<BYTE>(alpha), 255, 255, 255));
@@ -347,12 +344,25 @@ void paint_popup() {
         const float artist_h = static_cast<float>(13.0 * scale * 1.25);
         const float block = artist.empty() ? title_h : title_h + artist_h + static_cast<float>(px(1));
         const float title_y = (static_cast<float>(panel_h) - block) / 2;
-        graphics.DrawString(title.c_str(), -1, &title_font, Gdiplus::PointF(static_cast<float>(text_left) - static_cast<float>(scroll), title_y), &format, &title_brush);
+        graphics.DrawString(title.c_str(), -1, &title_font, Gdiplus::PointF(std::floor(static_cast<float>(text_left) - static_cast<float>(scroll)), std::floor(title_y)), &format, &title_brush);
         if (!artist.empty()) {
-            graphics.DrawString(artist.c_str(), -1, &artist_font, Gdiplus::PointF(static_cast<float>(text_left), title_y + title_h + static_cast<float>(px(1))), &format, &artist_brush);
+            graphics.DrawString(artist.c_str(), -1, &artist_font, Gdiplus::PointF(static_cast<float>(text_left), std::floor(title_y + title_h + static_cast<float>(px(1)))), &format, &artist_brush);
         }
         graphics.ResetClip();
-        premultiply(bits, panel_w, panel_h);
+
+        // Moving bars show that the song is playing. They are not read from the audio.
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+        Gdiplus::SolidBrush meter_brush(Gdiplus::Color(static_cast<BYTE>(alpha), GetRValue(g_accent), GetGValue(g_accent), GetBValue(g_accent)));
+        const double clock = static_cast<double>(GetTickCount()) / 1000.0;
+        const int meter_base = (panel_h + meter_h) / 2;
+        for (int bar = 0; bar < meter_bars; ++bar) {
+            const double a = std::sin(clock * (5.1 + bar * 1.3) + bar * 1.7);
+            const double b = std::sin(clock * (8.3 + bar * 0.7) + bar * 0.9);
+            double level = 0.5 + 0.32 * a + 0.18 * b;
+            level = std::max(0.12, std::min(level, 1.0));
+            const int bar_h = std::max(px(3), static_cast<int>(level * meter_h));
+            graphics.FillRectangle(&meter_brush, meter_left + bar * (meter_bar + meter_gap), meter_base - bar_h, meter_bar, bar_h);
+        }
     }
 
     if (dib != nullptr && bits != nullptr && screen != nullptr) {
