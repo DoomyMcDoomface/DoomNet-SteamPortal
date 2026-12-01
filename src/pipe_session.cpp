@@ -340,9 +340,13 @@ struct SteamPage::Impl {
     std::unordered_map<uint64_t, std::vector<std::string>> call_sessions;
     struct SharedPoll {
         uint64_t leader = 0;
+        unsigned long long started = 0;
         std::vector<uint64_t> waiters;
         bool noted = false;
     };
+    // A shared answer older than this was lost (a busy queue drops stale replies),
+    // so the next call asks again and carries the waiting calls with it.
+    static constexpr unsigned long long kSharedPollLostMs = 2000;
     std::unordered_map<std::string, SharedPoll> shared_polls;
 
     void remember_call_session(uint64_t id, const std::string& session_id) {
@@ -731,7 +735,8 @@ struct SteamPage::Impl {
             {
                 std::lock_guard<std::mutex> lock(mutex);
                 SharedPoll& slot = shared_polls[method];
-                if (slot.leader != 0) {
+                const unsigned long long now = GetTickCount64();
+                if (slot.leader != 0 && now - slot.started < kSharedPollLostMs) {
                     slot.waiters.push_back(id);
                     joined = true;
                     if (!slot.noted) {
@@ -740,6 +745,7 @@ struct SteamPage::Impl {
                     }
                 } else {
                     slot.leader = id;
+                    slot.started = now;
                     slot.noted = false;
                 }
             }
