@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261123-version-1.25.8-mini-menus\"";
+    const std::string new_rev = "var ASSET_REV = \"20261130-version-1.26.0-normalize-eq\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261123-version-1.25.8-mini-menus") == std::string::npos) {
+        if (text.find("20261130-version-1.26.0-normalize-eq") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.25.8\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.26.0\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -5885,6 +5885,255 @@ std::string patched_player_ui_text() {
         }
         art_done_at += done_marker.size();
     }
+
+    const std::string old_engine_norm =
+        "\t\t\t\tengine.normalizeEnabled = settingFlag(App.settings.loudnessNormalizationEnabled, engine.normalizeEnabled);\n"
+        "\t\t\t\tengine.targetLufs = asSettingNumber(App.settings.targetLufs, engine.targetLufs);\n"
+        "\t\t\t\tengine.duckEnabled = settingFlag(App.settings.gameDuckingEnabled, engine.duckEnabled);\n"
+        "\t\t\t\tengine.duckStrength = asSettingNumber(App.settings.duckStrength, engine.duckStrength);\n";
+    const std::string new_engine_norm =
+        "\t\t\t\tengine.normalizeEnabled = settingFlag(App.settings.loudnessNormalizationEnabled, engine.normalizeEnabled);\n"
+        "\t\t\t\tengine.normalizeAudioEnabled = settingFlag(App.settings.normalizeAudioEnabled, true);\n"
+        "\t\t\t\tengine.targetLufs = asSettingNumber(App.settings.targetLufs, engine.targetLufs);\n"
+        "\t\t\t\tengine.duckEnabled = settingFlag(App.settings.gameDuckingEnabled, engine.duckEnabled);\n"
+        "\t\t\t\tengine.duckStrength = asSettingNumber(App.settings.duckStrength, engine.duckStrength);\n"
+        "\t\t\t\tengine.variableEqEnabled = settingFlag(App.settings.variableEqEnabled, false);\n"
+        "\t\t\t\tengine.variableEqFrom = App.settings.variableEqFrom || \"flat\";\n"
+        "\t\t\t\tengine.variableEqTo = App.settings.variableEqTo || \"game\";\n"
+        "\t\t\t\tengine.variableEqVolumeEnabled = settingFlag(App.settings.variableEqVolumeEnabled, false);\n"
+        "\t\t\t\tengine.variableEqDuckStrength = asSettingNumber(App.settings.variableEqDuckStrength, 0.8);\n";
+    const size_t engine_norm_at = ui.find(old_engine_norm);
+    if (engine_norm_at != std::string::npos) {
+        ui.replace(engine_norm_at, old_engine_norm.size(), new_engine_norm);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not pass loudness settings to the engine, so Normalize Audio and the EQ utility cannot be heard.");
+    }
+
+    const std::string old_duck_wanted = "\t\t\tvar wanted = !!(engine && engine.duckEnabled);\n";
+    const std::string new_duck_wanted = "\t\t\tvar wanted = !!(engine && (engine.duckEnabled || engine.variableEqEnabled));\n";
+    const size_t duck_wanted_at = ui.find(old_duck_wanted);
+    if (duck_wanted_at != std::string::npos) {
+        ui.replace(duck_wanted_at, old_duck_wanted.size(), new_duck_wanted);
+    }
+    const std::string old_duck_guard = "\t\t\t\tif (!App.engine || !App.engine.duckEnabled) {\n";
+    const std::string new_duck_guard = "\t\t\t\tif (!App.engine || (!App.engine.duckEnabled && !App.engine.variableEqEnabled)) {\n";
+    const size_t duck_guard_at = ui.find(old_duck_guard);
+    if (duck_guard_at != std::string::npos) {
+        ui.replace(duck_guard_at, old_duck_guard.size(), new_duck_guard);
+    }
+
+    const std::string old_loudness = "\t\trenderLoudnessSettings: function (section) {\n";
+    const std::string new_loudness =
+        "\t\tdoomnetSetDuckPair: function (audioOn, utilityOn) {\n"
+        "\t\t\tUI._settingTokens = UI._settingTokens || {};\n"
+        "\t\t\tUI._pendingSettings = UI._pendingSettings || {};\n"
+        "\t\t\tvar audioToken = (UI._settingTokens.gameDuckingEnabled || 0) + 1;\n"
+        "\t\t\tvar utilityToken = (UI._settingTokens.variableEqEnabled || 0) + 1;\n"
+        "\t\t\tUI._settingTokens.gameDuckingEnabled = audioToken;\n"
+        "\t\t\tUI._settingTokens.variableEqEnabled = utilityToken;\n"
+        "\t\t\tUI._pendingSettings.gameDuckingEnabled = !!audioOn;\n"
+        "\t\t\tUI._pendingSettings.variableEqEnabled = !!utilityOn;\n"
+        "\t\t\tApp.settings.gameDuckingEnabled = !!audioOn;\n"
+        "\t\t\tApp.settings.variableEqEnabled = !!utilityOn;\n"
+        "\t\t\tpushMixToAudioOwner(App.settings);\n"
+        "\t\t\tUI.applySettingsToEngine();\n"
+        "\t\t\tUI.safely(\"renderSettingsView\", UI.renderSettingsView);\n"
+        "\t\t\tcallServer(\"set_setting\", [\"gameDuckingEnabled\", !!audioOn]).then(function () {\n"
+        "\t\t\t\treturn callServer(\"set_setting\", [\"variableEqEnabled\", !!utilityOn]);\n"
+        "\t\t\t}).then(function () {\n"
+        "\t\t\t\treturn callServer(\"get_settings\");\n"
+        "\t\t\t}).then(function (settings) {\n"
+        "\t\t\t\tif (UI._settingTokens.gameDuckingEnabled !== audioToken || UI._settingTokens.variableEqEnabled !== utilityToken) {\n"
+        "\t\t\t\t\treturn;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tdelete UI._pendingSettings.gameDuckingEnabled;\n"
+        "\t\t\t\tdelete UI._pendingSettings.variableEqEnabled;\n"
+        "\t\t\t\tvar next = adoptSettings(settings);\n"
+        "\t\t\t\tif (next) {\n"
+        "\t\t\t\t\tassignSettings(next);\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tpushMixToAudioOwner(App.settings);\n"
+        "\t\t\t\tUI.applySettingsToEngine();\n"
+        "\t\t\t}).catch(function () {\n"
+        "\t\t\t\t/* the switches stay as they were painted */\n"
+        "\t\t\t});\n"
+        "\t\t},\n"
+        "\n"
+        "\t\trenderLoudnessSettings: function (section) {\n"
+        "\t\t\tvar greyBlock = function (block) {\n"
+        "\t\t\t\tif (!block) {\n"
+        "\t\t\t\t\treturn;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tblock.classList.add(\"is-disabled\");\n"
+        "\t\t\t\tblock.setAttribute(\"aria-disabled\", \"true\");\n"
+        "\t\t\t};\n"
+        "\t\t\tvar eqChoices = [\n"
+        "\t\t\t\t{ value: \"flat\", label: \"Flat\" },\n"
+        "\t\t\t\t{ value: \"game\", label: \"Game Mix\" },\n"
+        "\t\t\t\t{ value: \"soft\", label: \"Soft\" },\n"
+        "\t\t\t\t{ value: \"punch\", label: \"Punch\" },\n"
+        "\t\t\t\t{ value: \"bass\", label: \"Bass Boost\" },\n"
+        "\t\t\t\t{ value: \"treble\", label: \"Treble Boost\" },\n"
+        "\t\t\t\t{ value: \"vocal\", label: \"Vocal Clarity\" },\n"
+        "\t\t\t\t{ value: \"rock\", label: \"Rock\" },\n"
+        "\t\t\t\t{ value: \"custom\", label: \"Custom\" },\n"
+        "\t\t\t];\n"
+        "\t\t\tUI.appendFeatureBlock(\n"
+        "\t\t\t\tsection,\n"
+        "\t\t\t\t\"loudnessNormalizationEnabled\",\n"
+        "\t\t\t\t\"Match Loudness\",\n"
+        "\t\t\t\t\"Turning this off bypasses normalization and hides the target-loudness control.\"\n"
+        "\t\t\t);\n"
+        "\t\t\tUI.appendFeatureBlock(\n"
+        "\t\t\t\tsection,\n"
+        "\t\t\t\t\"normalizeAudioEnabled\",\n"
+        "\t\t\t\t\"Normalize Audio\",\n"
+        "\t\t\t\t\"Keeps Every Song At The Same Level\"\n"
+        "\t\t\t);\n"
+        "\t\t\tif (settingFlag(App.settings.loudnessNormalizationEnabled, true) || settingFlag(App.settings.normalizeAudioEnabled, true)) {\n"
+        "\t\t\t\tsection.appendChild(\n"
+        "\t\t\t\t\tUI.settingsSliderRow(\"targetLufs\", \"Target Loudness\", {\n"
+        "\t\t\t\t\t\tmin: -31,\n"
+        "\t\t\t\t\t\tmax: -10,\n"
+        "\t\t\t\t\t\tstep: 1,\n"
+        "\t\t\t\t\t\tfallback: -20,\n"
+        "\t\t\t\t\t\tformat: function (v) {\n"
+        "\t\t\t\t\t\t\tvar feel = v <= -24 ? \"sits under the game\" : v <= -18 ? \"balanced\" : \"leads the mix\";\n"
+        "\t\t\t\t\t\t\treturn v + \" LUFS \\u00B7 \" + feel;\n"
+        "\t\t\t\t\t\t},\n"
+        "\t\t\t\t\t\thint: \"-20 is the starting level and still evens the library out. -24 is where whole console game mixes sit, so pick that to have the music sink into the game rather than lead it.\",\n"
+        "\t\t\t\t\t})\n"
+        "\t\t\t\t);\n"
+        "\t\t\t}\n"
+        "\t\t\tvar beforeAudio = section.children.length;\n"
+        "\t\t\tUI.appendFeatureBlock(\n"
+        "\t\t\t\tsection,\n"
+        "\t\t\t\t\"gameDuckingEnabled\",\n"
+        "\t\t\t\t\"Audio Ducking\",\n"
+        "\t\t\t\t\"Ducking lowers the music while a game is loud, then brings it back. Turning this off releases active ducking, stops game-audio capture, and hides ducking controls.\",\n"
+        "\t\t\t\tfunction (dependants) {\n"
+        "\t\t\t\t\tdependants.appendChild(\n"
+        "\t\t\t\t\t\tUI.settingsSliderRow(\"duckStrength\", \"Ducking Strength\", {\n"
+        "\t\t\t\t\t\t\tmin: 0,\n"
+        "\t\t\t\t\t\t\tmax: 1,\n"
+        "\t\t\t\t\t\t\tstep: 0.05,\n"
+        "\t\t\t\t\t\t\tfallback: 0.8,\n"
+        "\t\t\t\t\t\t\tformat: function (v) {\n"
+        "\t\t\t\t\t\t\t\treturn Math.round(v * 100) + \"%\";\n"
+        "\t\t\t\t\t\t\t},\n"
+        "\t\t\t\t\t\t})\n"
+        "\t\t\t\t\t);\n"
+        "\t\t\t\t\tdependants.appendChild(\n"
+        "\t\t\t\t\t\tUI.settingsSelectRow(\n"
+        "\t\t\t\t\t\t\t\"dynamicsProfile\",\n"
+        "\t\t\t\t\t\t\t\"Listening Setup\",\n"
+        "\t\t\t\t\t\t\t[\n"
+        "\t\t\t\t\t\t\t\t{ value: \"headphones\", label: \"Headphones (Most Dynamic)\" },\n"
+        "\t\t\t\t\t\t\t\t{ value: \"speakers\", label: \"Speakers\" },\n"
+        "\t\t\t\t\t\t\t\t{ value: \"night\", label: \"Night Mode (Least Dynamic)\" },\n"
+        "\t\t\t\t\t\t\t],\n"
+        "\t\t\t\t\t\t\t\"How much dynamic range to use. Headphones can take the full range; speakers in a room with background noise need less; night mode keeps the level low and even.\"\n"
+        "\t\t\t\t\t\t)\n"
+        "\t\t\t\t\t);\n"
+        "\t\t\t\t\tdependants.appendChild(\n"
+        "\t\t\t\t\t\tUI.settingsToggleRow(\n"
+        "\t\t\t\t\t\t\t\"gameImageNarrowEnabled\",\n"
+        "\t\t\t\t\t\t\t\"Narrow Stereo\",\n"
+        "\t\t\t\t\t\t\t\"Pulls the music toward the center as the game ducks it, so footsteps and guns keep the edges of the image.\",\n"
+        "\t\t\t\t\t\t\ttrue\n"
+        "\t\t\t\t\t\t)\n"
+        "\t\t\t\t\t);\n"
+        "\t\t\t\t}\n"
+        "\t\t\t);\n"
+        "\t\t\tvar audioOn = settingFlag(App.settings.gameDuckingEnabled, false);\n"
+        "\t\t\tvar utilityOn = settingFlag(App.settings.variableEqEnabled, false);\n"
+        "\t\t\tif (utilityOn) {\n"
+        "\t\t\t\tgreyBlock(section.children[beforeAudio]);\n"
+        "\t\t\t}\n"
+        "\t\t\tvar utility = el(\"div\", \"smp-feature-block\");\n"
+        "\t\t\tvar utilityRow = el(\"div\", \"smp-toggle-row\");\n"
+        "\t\t\tutilityRow.setAttribute(\"role\", \"checkbox\");\n"
+        "\t\t\tutilityRow.setAttribute(\"aria-checked\", utilityOn ? \"true\" : \"false\");\n"
+        "\t\t\tutilityRow.tabIndex = audioOn ? -1 : 0;\n"
+        "\t\t\tvar utilityBox = el(\"input\", \"smp-toggle-checkbox\", { type: \"checkbox\" });\n"
+        "\t\t\tutilityBox.checked = utilityOn;\n"
+        "\t\t\tutilityBox.tabIndex = -1;\n"
+        "\t\t\tvar toggleUtility = function () {\n"
+        "\t\t\t\tif (audioOn && !utilityOn) {\n"
+        "\t\t\t\t\treturn;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tif (!utilityOn) {\n"
+        "\t\t\t\t\tUI.doomnetSetDuckPair(false, true);\n"
+        "\t\t\t\t} else {\n"
+        "\t\t\t\t\tUI.doomnetSetDuckPair(false, false);\n"
+        "\t\t\t\t}\n"
+        "\t\t\t};\n"
+        "\t\t\tutilityRow.addEventListener(\"click\", function (event) {\n"
+        "\t\t\t\tevent.preventDefault();\n"
+        "\t\t\t\ttoggleUtility();\n"
+        "\t\t\t});\n"
+        "\t\t\tutilityRow.addEventListener(\"keydown\", function (event) {\n"
+        "\t\t\t\tif (event.key !== \" \" && event.key !== \"Enter\") {\n"
+        "\t\t\t\t\treturn;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tevent.preventDefault();\n"
+        "\t\t\t\ttoggleUtility();\n"
+        "\t\t\t});\n"
+        "\t\t\tutilityRow.appendChild(utilityBox);\n"
+        "\t\t\tutilityRow.appendChild(el(\"span\", \"smp-toggle-label\", { text: \"Doomy's Variable EQ Utility\" }));\n"
+        "\t\t\tutility.appendChild(utilityRow);\n"
+        "\t\t\tutility.appendChild(el(\"div\", \"smp-hint\", { text: \"Shifts The EQ As The Game Gets Loud\" }));\n"
+        "\t\t\tif (utilityOn) {\n"
+        "\t\t\t\tvar utilityDependants = el(\"div\", \"smp-feature-dependants\");\n"
+        "\t\t\t\tutilityDependants.appendChild(UI.settingsSelectRow(\"variableEqFrom\", \"When The Game Is Quiet\", eqChoices));\n"
+        "\t\t\t\tutilityDependants.appendChild(UI.settingsSelectRow(\"variableEqTo\", \"When The Game Is Loud\", eqChoices));\n"
+        "\t\t\t\tutilityDependants.appendChild(\n"
+        "\t\t\t\t\tUI.settingsToggleRow(\n"
+        "\t\t\t\t\t\t\"variableEqVolumeEnabled\",\n"
+        "\t\t\t\t\t\t\"Also Duck Volume\",\n"
+        "\t\t\t\t\t\t\"Lowers The Music With The Game\",\n"
+        "\t\t\t\t\t\ttrue\n"
+        "\t\t\t\t\t)\n"
+        "\t\t\t\t);\n"
+        "\t\t\t\tif (settingFlag(App.settings.variableEqVolumeEnabled, false)) {\n"
+        "\t\t\t\t\tutilityDependants.appendChild(\n"
+        "\t\t\t\t\t\tUI.settingsSliderRow(\"variableEqDuckStrength\", \"Ducking Strength\", {\n"
+        "\t\t\t\t\t\t\tmin: 0,\n"
+        "\t\t\t\t\t\t\tmax: 1,\n"
+        "\t\t\t\t\t\t\tstep: 0.05,\n"
+        "\t\t\t\t\t\t\tfallback: 0.8,\n"
+        "\t\t\t\t\t\t\tformat: function (v) {\n"
+        "\t\t\t\t\t\t\t\treturn Math.round(v * 100) + \"%\";\n"
+        "\t\t\t\t\t\t\t},\n"
+        "\t\t\t\t\t\t})\n"
+        "\t\t\t\t\t);\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tutility.appendChild(utilityDependants);\n"
+        "\t\t\t}\n"
+        "\t\t\tif (audioOn && !utilityOn) {\n"
+        "\t\t\t\tgreyBlock(utility);\n"
+        "\t\t\t}\n"
+        "\t\t\tsection.appendChild(utility);\n"
+        "\t\t},\n"
+        "\n"
+        "\t\trenderLoudnessSettings: function (section) {\n";
+    const size_t loudness_at = ui.find(old_loudness);
+    if (loudness_at != std::string::npos) {
+        ui.replace(loudness_at, old_loudness.size(), new_loudness);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not draw the Loudness settings, so Normalize Audio and the EQ utility have nowhere to sit.");
+    }
+    const std::string old_loudness_body = "\t\t\t\t\"Turning this off bypasses normalization and hides the target-loudness control.\",\n\t\t\t\tfunction (dependants) {\n";
+    const size_t old_loudness_body_at = ui.find(old_loudness_body);
+    const std::string loudness_signature = "\t\trenderLoudnessSettings: function (section) {\n";
+    const std::string equalizer_signature = "\t\trenderEqualizerSettings: function (section) {\n";
+    if (old_loudness_body_at != std::string::npos) {
+        const size_t duplicate = ui.rfind(loudness_signature, old_loudness_body_at);
+        const size_t equalizer_at = ui.find(equalizer_signature, old_loudness_body_at);
+        if (duplicate != std::string::npos && equalizer_at != std::string::npos && duplicate < equalizer_at) {
+            ui.erase(duplicate, equalizer_at - duplicate);
+        }
+    }
     return ui;
 }
 
@@ -6110,6 +6359,328 @@ std::string patched_player_audio_engine_text() {
     } else {
         log_event(L"warn", L"stream", L"The player engine volume method changed, so listener volume was not attached to the StreamTunes receive path.");
     }
+
+    const std::string old_norm_flag = "\t\tthis.normalizeEnabled = true;\n\t\tthis.targetLufs = DEFAULT_TARGET_LUFS;\n";
+    const std::string new_norm_flag =
+        "\t\tthis.normalizeEnabled = true;\n"
+        "\t\tthis.normalizeAudioEnabled = true;\n"
+        "\t\tthis.normalizeLatchId = null;\n"
+        "\t\tthis.normalizeLatchDb = null;\n"
+        "\t\tthis.normalizeLatchTarget = null;\n"
+        "\t\tthis.variableEqEnabled = false;\n"
+        "\t\tthis.variableEqFrom = \"flat\";\n"
+        "\t\tthis.variableEqTo = \"game\";\n"
+        "\t\tthis.variableEqVolumeEnabled = false;\n"
+        "\t\tthis.variableEqDuckStrength = 0.8;\n"
+        "\t\tthis.eqDuckAmount = 0;\n"
+        "\t\tthis.targetLufs = DEFAULT_TARGET_LUFS;\n";
+    const size_t norm_flag_at = engine.find(old_norm_flag);
+    if (norm_flag_at != std::string::npos) {
+        engine.replace(norm_flag_at, old_norm_flag.size(), new_norm_flag);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine did not start with Match Loudness on, so Normalize Audio cannot hold every song to one level.");
+    }
+
+    const std::string old_measure =
+        "\tfunction measureLoudness(audioBuffer) {\n"
+        "\t\tvar sampleRate = audioBuffer.sampleRate;\n"
+        "\t\tvar stepSamples = Math.round(sampleRate * 0.1);\n"
+        "\t\tvar channelCount = Math.min(audioBuffer.numberOfChannels, 5);\n"
+        "\n"
+        "\t\tvar peak = 0;\n"
+        "\t\tvar perChannelSteps = [];\n"
+        "\t\tfor (var ch = 0; ch < channelCount; ch++) {\n"
+        "\t\t\tvar measured = kWeightedStepEnergies(audioBuffer.getChannelData(ch), sampleRate, stepSamples);\n";
+    const std::string new_measure =
+        "\tfunction measureLoudness(audioBuffer, maxSeconds) {\n"
+        "\t\tvar sampleRate = audioBuffer.sampleRate;\n"
+        "\t\tvar stepSamples = Math.round(sampleRate * 0.1);\n"
+        "\t\tvar channelCount = Math.min(audioBuffer.numberOfChannels, 5);\n"
+        "\n"
+        "\t\tvar peak = 0;\n"
+        "\t\tvar perChannelSteps = [];\n"
+        "\t\tfor (var ch = 0; ch < channelCount; ch++) {\n"
+        "\t\t\tvar channel = audioBuffer.getChannelData(ch);\n"
+        "\t\t\tif (maxSeconds > 0) {\n"
+        "\t\t\t\tvar limit = Math.min(channel.length, Math.round(sampleRate * maxSeconds));\n"
+        "\t\t\t\tchannel = channel.subarray(0, limit);\n"
+        "\t\t\t}\n"
+        "\t\t\tvar measured = kWeightedStepEnergies(channel, sampleRate, stepSamples);\n";
+    const size_t measure_at = engine.find(old_measure);
+    if (measure_at != std::string::npos) {
+        engine.replace(measure_at, old_measure.size(), new_measure);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine did not measure a song the same way, so a new song cannot be leveled before it starts.");
+    }
+
+    const std::string old_measured =
+        "\tAudioEngine.prototype.measuredNormalizeGainDb = function (trackId) {\n"
+        "\t\tvar entry = this.loudnessEntry(trackId);\n"
+        "\t\tif (!entry || !isFinite(entry.lufs)) {\n"
+        "\t\t\treturn null;\n"
+        "\t\t}\n"
+        "\t\tvar desired = clamp(this.targetLufs - entry.lufs, -MAX_NORMALIZE_CUT_DB, MAX_NORMALIZE_BOOST_DB);\n"
+        "\t\tif (entry.peak > 0) {\n"
+        "\t\t\tvar headroomDb = TRUE_PEAK_CEILING_DB - 20 * Math.log10(entry.peak);\n"
+        "\t\t\tif (desired > headroomDb) {\n"
+        "\t\t\t\tdesired = headroomDb;\n"
+        "\t\t\t}\n"
+        "\t\t}\n"
+        "\t\treturn desired;\n"
+        "\t};\n";
+    const std::string new_measured =
+        "\tAudioEngine.prototype.measuredNormalizeGainDb = function (trackId) {\n"
+        "\t\tvar entry = this.loudnessEntry(trackId);\n"
+        "\t\tif (!entry || !isFinite(entry.lufs)) {\n"
+        "\t\t\treturn null;\n"
+        "\t\t}\n"
+        "\t\tvar boostCap = this.normalizeAudioEnabled ? 24 : MAX_NORMALIZE_BOOST_DB;\n"
+        "\t\tvar desired = clamp(this.targetLufs - entry.lufs, -MAX_NORMALIZE_CUT_DB, boostCap);\n"
+        "\t\tif (!this.normalizeAudioEnabled && entry.peak > 0) {\n"
+        "\t\t\tvar headroomDb = TRUE_PEAK_CEILING_DB - 20 * Math.log10(entry.peak);\n"
+        "\t\t\tif (desired > headroomDb) {\n"
+        "\t\t\t\tdesired = headroomDb;\n"
+        "\t\t\t}\n"
+        "\t\t}\n"
+        "\t\treturn desired;\n"
+        "\t};\n";
+    const size_t measured_at = engine.find(old_measured);
+    if (measured_at != std::string::npos) {
+        engine.replace(measured_at, old_measured.size(), new_measured);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine still lets one loud peak hold a quiet song down, so songs do not share one level.");
+    }
+
+    const std::string old_gain =
+        "\tAudioEngine.prototype.normalizeGainDb = function (trackId) {\n"
+        "\t\tif (!this.normalizeEnabled) {\n"
+        "\t\t\tthis.outputNormalizeGainDb = 0;\n"
+        "\t\t\tthis.outputNormalizeKnown = false;\n"
+        "\t\t\tthis.appliedTargetLufs = this.targetLufs;\n"
+        "\t\t\treturn 0;\n"
+        "\t\t}\n"
+        "\t\tvar measured = this.measuredNormalizeGainDb(trackId);\n"
+        "\t\tif (measured != null) {\n"
+        "\t\t\tthis.outputNormalizeGainDb = measured;\n"
+        "\t\t\tthis.outputNormalizeKnown = true;\n"
+        "\t\t\tthis.appliedTargetLufs = this.targetLufs;\n"
+        "\t\t\treturn measured;\n"
+        "\t\t}\n";
+    const std::string new_gain =
+        "\tAudioEngine.prototype.rememberNormalizeGain = function (trackId, gainDb) {\n"
+        "\t\tif (!this.normalizeAudioEnabled || trackId == null) {\n"
+        "\t\t\treturn gainDb;\n"
+        "\t\t}\n"
+        "\t\tthis.normalizeLatchId = trackId;\n"
+        "\t\tthis.normalizeLatchDb = gainDb;\n"
+        "\t\tthis.normalizeLatchTarget = this.targetLufs;\n"
+        "\t\treturn gainDb;\n"
+        "\t};\n"
+        "\n"
+        "\tAudioEngine.prototype.normalizeGainDb = function (trackId) {\n"
+        "\t\tif (!this.normalizeEnabled && !this.normalizeAudioEnabled) {\n"
+        "\t\t\tthis.outputNormalizeGainDb = 0;\n"
+        "\t\t\tthis.outputNormalizeKnown = false;\n"
+        "\t\t\tthis.appliedTargetLufs = this.targetLufs;\n"
+        "\t\t\treturn 0;\n"
+        "\t\t}\n"
+        "\t\tif (this.normalizeAudioEnabled && this.normalizeLatchDb != null && this.normalizeLatchTarget === this.targetLufs && sameTrackId(this.normalizeLatchId, trackId)) {\n"
+        "\t\t\tthis.outputNormalizeGainDb = this.normalizeLatchDb;\n"
+        "\t\t\tthis.outputNormalizeKnown = true;\n"
+        "\t\t\tthis.appliedTargetLufs = this.targetLufs;\n"
+        "\t\t\treturn this.normalizeLatchDb;\n"
+        "\t\t}\n"
+        "\t\tvar measured = this.measuredNormalizeGainDb(trackId);\n"
+        "\t\tif (measured != null) {\n"
+        "\t\t\tthis.outputNormalizeGainDb = measured;\n"
+        "\t\t\tthis.outputNormalizeKnown = true;\n"
+        "\t\t\tthis.appliedTargetLufs = this.targetLufs;\n"
+        "\t\t\treturn this.rememberNormalizeGain(trackId, measured);\n"
+        "\t\t}\n";
+    const size_t gain_at = engine.find(old_gain);
+    if (gain_at != std::string::npos) {
+        engine.replace(gain_at, old_gain.size(), new_gain);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine changed how it picks a song's level, so Normalize Audio cannot keep that level for the whole song.");
+    }
+
+    const std::string old_assumed = "\t\treturn assumed;\n\t};\n\n\tAudioEngine.prototype.writeNormalizeGain";
+    const std::string new_assumed = "\t\treturn this.rememberNormalizeGain ? this.rememberNormalizeGain(trackId, assumed) : assumed;\n\t};\n\n\tAudioEngine.prototype.writeNormalizeGain";
+    const size_t assumed_at = engine.find(old_assumed);
+    if (assumed_at != std::string::npos) {
+        engine.replace(assumed_at, old_assumed.size(), new_assumed);
+    }
+
+    const std::string old_store =
+        "\t\tthis.loudnessCache[String(trackId)] = entry;\n"
+        "\t\tif (sameTrackId(this.currentTrackId(), trackId)) {\n"
+        "\t\t\tthis.applyNormalizationFor(trackId, null, { ramp: true });\n"
+        "\t\t}\n"
+        "\t};\n";
+    const std::string new_store =
+        "\t\tthis.loudnessCache[String(trackId)] = entry;\n"
+        "\t\tif (sameTrackId(this.currentTrackId(), trackId)) {\n"
+        "\t\t\tif (this.normalizeAudioEnabled) {\n"
+        "\t\t\t\treturn;\n"
+        "\t\t\t}\n"
+        "\t\t\tthis.applyNormalizationFor(trackId, null, { ramp: true });\n"
+        "\t\t}\n"
+        "\t};\n";
+    const size_t store_at = engine.find(old_store);
+    if (store_at != std::string::npos) {
+        engine.replace(store_at, old_store.size(), new_store);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine still moves the level when a measurement finishes, so a song can change volume while it plays.");
+    }
+
+    const std::string old_ensure =
+        "\t\tthis.measureLoudnessInBackground(trackId, buffer);\n"
+        "\t\treturn null;\n"
+        "\t};\n";
+    const std::string new_ensure =
+        "\t\tif (this.normalizeAudioEnabled && buffer) {\n"
+        "\t\t\ttry {\n"
+        "\t\t\t\tvar preview = measureLoudness(buffer, 30);\n"
+        "\t\t\t\tif (preview && isFinite(preview.lufs)) {\n"
+        "\t\t\t\t\tthis.storeLoudness(trackId, preview);\n"
+        "\t\t\t\t}\n"
+        "\t\t\t} catch (e) {\n"
+        "\t\t\t\t/* the rest of the file is still measured for the next play */\n"
+        "\t\t\t}\n"
+        "\t\t}\n"
+        "\t\tthis.measureLoudnessInBackground(trackId, buffer);\n"
+        "\t\treturn this.loudnessEntry(trackId);\n"
+        "\t};\n";
+    const size_t ensure_at = engine.find(old_ensure);
+    if (ensure_at != std::string::npos) {
+        engine.replace(ensure_at, old_ensure.size(), new_ensure);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine still waits to measure a new song, so the first play can start at the wrong level.");
+    }
+
+    const std::string old_bg = "\t\tvar self = this;\n\t\tPromise.resolve().then(function () {\n\t\t\tvar measured;\n";
+    const std::string new_bg = "\t\tvar self = this;\n\t\tvar run = function () {\n\t\t\tvar measured;\n";
+    const size_t bg_at = engine.find(old_bg);
+    if (bg_at != std::string::npos) {
+        engine.replace(bg_at, old_bg.size(), new_bg);
+        const std::string old_bg_end = "\t\t\tcallServer(\"set_track_loudness\", [String(trackId), wireLufs, measured.peak]).catch(function () {\n\t\t\t\t/* the measurement still stands for this session */\n\t\t\t});\n\t\t});\n\t};\n";
+        const std::string new_bg_end =
+            "\t\t\tcallServer(\"set_track_loudness\", [String(trackId), wireLufs, measured.peak]).catch(function () {\n"
+            "\t\t\t\t/* the measurement still stands for this session */\n"
+            "\t\t\t});\n"
+            "\t\t};\n"
+            "\t\tif (this.normalizeAudioEnabled) {\n"
+            "\t\t\tsetTimeout(run, 400);\n"
+            "\t\t} else {\n"
+            "\t\t\tPromise.resolve().then(run);\n"
+            "\t\t}\n"
+            "\t};\n";
+        const size_t bg_end_at = engine.find(old_bg_end);
+        if (bg_end_at != std::string::npos) {
+            engine.replace(bg_end_at, old_bg_end.size(), new_bg_end);
+        }
+    }
+
+    const std::string old_eq =
+        "\t\tvar eqGains = EQ_PRESETS.flat;\n"
+        "\t\tif (this.eqEnabled) {\n";
+    const std::string new_eq =
+        "\t\tvar eqGains = EQ_PRESETS.flat;\n"
+        "\t\tif (this.variableEqEnabled && this.variableEqGains) {\n"
+        "\t\t\teqGains = this.variableEqGains(this.eqDuckAmount || 0);\n"
+        "\t\t} else if (this.eqEnabled) {\n";
+    const size_t eq_at = engine.find(old_eq);
+    if (eq_at != std::string::npos) {
+        engine.replace(eq_at, old_eq.size(), new_eq);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine did not apply the equalizer in the usual place, so the EQ utility cannot move the bands.");
+    }
+
+    const std::string old_duck_gain =
+        "\t\tif (!this.duckEnabled) {\n"
+        "\t\t\tset(this.duckGain.gain, 1, 0.1);\n"
+        "\t\t\tthis.currentDuckDb = 0;\n"
+        "\t\t} else {\n"
+        "\t\t\tset(this.duckGain.gain, dbToGain(this.currentDuckDb + this.sitDb()), 0.1);\n"
+        "\t\t}\n";
+    const std::string new_duck_gain =
+        "\t\tif (this.duckEnabled) {\n"
+        "\t\t\tset(this.duckGain.gain, dbToGain(this.currentDuckDb + this.sitDb()), 0.1);\n"
+        "\t\t} else if (this.variableEqEnabled && this.variableEqVolumeEnabled) {\n"
+        "\t\t\tset(this.duckGain.gain, dbToGain(this.currentDuckDb), 0.1);\n"
+        "\t\t} else {\n"
+        "\t\t\tset(this.duckGain.gain, 1, 0.1);\n"
+        "\t\t\tthis.currentDuckDb = 0;\n"
+        "\t\t}\n";
+    const size_t duck_gain_at = engine.find(old_duck_gain);
+    if (duck_gain_at != std::string::npos) {
+        engine.replace(duck_gain_at, old_duck_gain.size(), new_duck_gain);
+    }
+
+    const std::string old_set_duck = "\tAudioEngine.prototype.setDuckDb = function (duckDb) {\n\t\tif (!this.audioContext || !this.duckGain || !this.duckEnabled) {\n\t\t\treturn;\n\t\t}\n";
+    const std::string new_set_duck =
+        "\tAudioEngine.prototype.variableEqCurve = function (preset) {\n"
+        "\t\tif (preset === \"custom\" || !EQ_PRESETS[preset]) {\n"
+        "\t\t\treturn this.eqGains || EQ_PRESETS.flat;\n"
+        "\t\t}\n"
+        "\t\treturn EQ_PRESETS[preset];\n"
+        "\t};\n"
+        "\n"
+        "\tAudioEngine.prototype.variableEqGains = function (amount) {\n"
+        "\t\tvar from = this.variableEqCurve(this.variableEqFrom || \"flat\");\n"
+        "\t\tvar to = this.variableEqCurve(this.variableEqTo || \"game\");\n"
+        "\t\tvar mix = clamp(amount, 0, 1);\n"
+        "\t\tvar out = [];\n"
+        "\t\tvar band;\n"
+        "\t\tfor (band = 0; band < 10; band++) {\n"
+        "\t\t\tvar quiet = Number(from[band]) || 0;\n"
+        "\t\t\tvar loud = Number(to[band]) || 0;\n"
+        "\t\t\tout.push(quiet + (loud - quiet) * mix);\n"
+        "\t\t}\n"
+        "\t\treturn out;\n"
+        "\t};\n"
+        "\n"
+        "\tAudioEngine.prototype.setDuckDb = function (duckDb) {\n"
+        "\t\tif (!this.audioContext || !this.duckGain) {\n"
+        "\t\t\treturn;\n"
+        "\t\t}\n"
+        "\t\tif (this.variableEqEnabled) {\n"
+        "\t\t\tvar eqProfile = DYNAMICS_PROFILES[this.dynamicsProfile] || DYNAMICS_PROFILES.headphones;\n"
+        "\t\t\tvar eqNow = this.audioContext.currentTime;\n"
+        "\t\t\tvar amount = clamp((Number(duckDb) || 0) / eqProfile.maxDuckDb, 0, 1);\n"
+        "\t\t\tif (!isFinite(amount)) {\n"
+        "\t\t\t\tamount = 0;\n"
+        "\t\t\t}\n"
+        "\t\t\tvar eqRecovering = amount < (this.eqDuckAmount || 0);\n"
+        "\t\t\tvar eqTau = eqRecovering ? eqProfile.release : eqProfile.attack;\n"
+        "\t\t\tthis.eqDuckAmount = amount;\n"
+        "\t\t\tvar glide = this.variableEqGains(amount);\n"
+        "\t\t\tvar bandIndex;\n"
+        "\t\t\tfor (bandIndex = 0; bandIndex < this.eqFilters.length; bandIndex++) {\n"
+        "\t\t\t\tvar bandGain = clamp(Number(glide[bandIndex]) || 0, -12, 12);\n"
+        "\t\t\t\tthis.eqFilters[bandIndex].gain.setTargetAtTime(bandGain, eqNow, eqTau);\n"
+        "\t\t\t}\n"
+        "\t\t\tif (this.variableEqVolumeEnabled) {\n"
+        "\t\t\t\tvar target = clamp((Number(duckDb) || 0) * (Number(this.variableEqDuckStrength) || 0), eqProfile.maxDuckDb, 0);\n"
+        "\t\t\t\tvar volumeRecovering = target > this.currentDuckDb;\n"
+        "\t\t\t\tvar volumeTau = volumeRecovering ? eqProfile.release : eqProfile.attack;\n"
+        "\t\t\t\tthis.currentDuckDb = target;\n"
+        "\t\t\t\tthis.duckGain.gain.setTargetAtTime(dbToGain(target), eqNow, volumeTau);\n"
+        "\t\t\t} else if (!this.duckEnabled) {\n"
+        "\t\t\t\tthis.currentDuckDb = 0;\n"
+        "\t\t\t\tthis.duckGain.gain.setTargetAtTime(1, eqNow, eqProfile.release);\n"
+        "\t\t\t}\n"
+        "\t\t\treturn;\n"
+        "\t\t}\n"
+        "\t\tif (!this.duckEnabled) {\n"
+        "\t\t\treturn;\n"
+        "\t\t}\n";
+    const size_t set_duck_at = engine.find(old_set_duck);
+    if (set_duck_at != std::string::npos) {
+        engine.replace(set_duck_at, old_set_duck.size(), new_set_duck);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine did not apply game ducking in the usual place, so the EQ utility cannot follow the game.");
+    }
     return engine;
 }
 
@@ -6332,7 +6903,8 @@ std::string patched_player_css_text() {
         "#doomnet-steamtunes-host .smp-playlist-create-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto;}\n"
         "#doomnet-steamtunes-host .smp-track-row.current{background:var(--smp-accent-soft) !important;box-shadow:inset 3px 0 0 var(--smp-accent);}\n"
         "#doomnet-steamtunes-host .smp-track-row.current:hover{background:var(--smp-accent-soft) !important;}\n"
-        "#doomnet-steamtunes-host .smp-track-row.current .smp-track-name{color:var(--smp-accent) !important;}\n";
+        "#doomnet-steamtunes-host .smp-track-row.current .smp-track-name{color:var(--smp-accent) !important;}\n"
+        ".smp-feature-block.is-disabled{opacity:0.45;pointer-events:none;}\n";
     return css;
 }
 

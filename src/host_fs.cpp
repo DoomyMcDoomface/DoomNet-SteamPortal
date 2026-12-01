@@ -692,6 +692,47 @@ std::string patched_player_module(const std::string& module, std::string source)
             return source;
         }
         normalized.replace(keys_at, old_keys.size(), new_keys);
+        const std::string old_norm = "\tloudnessNormalizationEnabled = true,\n";
+        const std::string new_norm = "\tloudnessNormalizationEnabled = true,\n\tnormalizeAudioEnabled = true,\n";
+        const size_t norm_at = normalized.find(old_norm);
+        if (norm_at == std::string::npos) {
+            if (normalized.find("loudnessNormalizationEnabled") != std::string::npos) {
+                log_event(L"warn", L"lua", L"The player settings did not list Match Loudness in the usual place, so Normalize Audio cannot be saved.");
+            }
+        } else {
+            normalized.replace(norm_at, old_norm.size(), new_norm);
+        }
+        const std::string old_duck = "\tgameDuckingEnabled = true,\n";
+        const std::string new_duck =
+            "\tgameDuckingEnabled = true,\n"
+            "\tvariableEqEnabled = false,\n"
+            "\tvariableEqFrom = \"flat\",\n"
+            "\tvariableEqTo = \"game\",\n"
+            "\tvariableEqVolumeEnabled = false,\n"
+            "\tvariableEqDuckStrength = 0.8,\n";
+        const size_t duck_at = normalized.find(old_duck);
+        if (duck_at == std::string::npos) {
+            if (normalized.find("gameDuckingEnabled") != std::string::npos) {
+                log_event(L"warn", L"lua", L"The player settings did not list Audio Ducking in the usual place, so Doomy's Variable EQ Utility cannot be saved.");
+            }
+        } else {
+            normalized.replace(duck_at, old_duck.size(), new_duck);
+        }
+        const std::string old_enum = "\teqPreset = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n";
+        const std::string new_enum =
+            "\teqPreset = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n"
+            "\tvariableEqFrom = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n"
+            "\tvariableEqTo = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n";
+        const size_t enum_at = normalized.find(old_enum);
+        if (enum_at != std::string::npos) {
+            normalized.replace(enum_at, old_enum.size(), new_enum);
+        }
+        const std::string old_range = "\tduckStrength = { min = 0, max = 1 },\n";
+        const std::string new_range = "\tduckStrength = { min = 0, max = 1 },\n\tvariableEqDuckStrength = { min = 0, max = 1 },\n";
+        const size_t range_at = normalized.find(old_range);
+        if (range_at != std::string::npos) {
+            normalized.replace(range_at, old_range.size(), new_range);
+        }
         return normalized;
     }
     if (module != "library" && module != "id3" && module != "playlist_file" && module != "playlists" && module != "main") {
@@ -1269,6 +1310,46 @@ std::string patched_player_module(const std::string& module, std::string source)
         return source;
     }
     if (module == "main") {
+        const std::string old_duck_boot =
+            "\t\tif settings.get(\"gameDuckingEnabled\") then\n"
+            "\t\t\tducking.start()\n"
+            "\t\tend\n";
+        const std::string new_duck_boot =
+            "\t\tif settings.get(\"gameDuckingEnabled\") or settings.get(\"variableEqEnabled\") then\n"
+            "\t\t\tducking.start()\n"
+            "\t\tend\n";
+        const size_t duck_boot_at = source.find(old_duck_boot);
+        if (duck_boot_at == std::string::npos) {
+            if (source.find("ducking.start") != std::string::npos) {
+                log_event(L"warn", L"lua", L"The player did not start game-audio capture from Audio Ducking, so Doomy's Variable EQ Utility cannot hear the game.");
+            }
+        } else {
+            source.replace(duck_boot_at, old_duck_boot.size(), new_duck_boot);
+        }
+        const std::string old_duck_set =
+            "\tif key == \"gameDuckingEnabled\" then\n"
+            "\t\tif settings.get(key) then\n"
+            "\t\t\tpcall(ducking.start)\n"
+            "\t\telse\n"
+            "\t\t\tpcall(ducking.stop)\n"
+            "\t\tend\n"
+            "\tend\n";
+        const std::string new_duck_set =
+            "\tif key == \"gameDuckingEnabled\" or key == \"variableEqEnabled\" then\n"
+            "\t\tif settings.get(\"gameDuckingEnabled\") or settings.get(\"variableEqEnabled\") then\n"
+            "\t\t\tpcall(ducking.start)\n"
+            "\t\telse\n"
+            "\t\t\tpcall(ducking.stop)\n"
+            "\t\tend\n"
+            "\tend\n";
+        const size_t duck_set_at = source.find(old_duck_set);
+        if (duck_set_at == std::string::npos) {
+            if (source.find("gameDuckingEnabled") != std::string::npos) {
+                log_event(L"warn", L"lua", L"The player still stops game-audio capture whenever Audio Ducking turns off, so the EQ utility would go quiet.");
+            }
+        } else {
+            source.replace(duck_set_at, old_duck_set.size(), new_duck_set);
+        }
         const std::string old_sync =
             "local function sync_assets_to_steamui()\n"
             "\tlocal destDir = fs.join(steamui_dir(), INJECT_SUBDIR)\n";
