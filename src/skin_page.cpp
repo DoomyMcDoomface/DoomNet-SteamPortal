@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.9-poll-recovers\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.29.0-eq-narrow-stereo\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.28.9-poll-recovers") == std::string::npos) {
+        if (text.find("20261201-version-1.29.0-eq-narrow-stereo") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.9\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.29.0\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -5901,9 +5901,10 @@ std::string patched_player_ui_text() {
         "\t\t\t\tengine.variableEqFrom = App.settings.variableEqFrom || \"flat\";\n"
         "\t\t\t\tengine.variableEqTo = App.settings.variableEqTo || \"game\";\n"
         "\t\t\t\tengine.variableEqVolumeEnabled = settingFlag(App.settings.variableEqVolumeEnabled, false);\n"
-        "\t\t\t\tengine.variableEqDuckStrength = Math.min(1, asSettingNumber(App.settings.variableEqDuckStrength, 0.8));\n"
-        "\t\t\t\tengine.variableEqDepth = Math.min(2, asSettingNumber(App.settings.variableEqDepth, 1));\n"
-        "\t\t\t\tengine.variableEqThresholdLufs = -20 - 30 * Math.max(0, Math.min(1, asSettingNumber(App.settings.variableEqSensitivity, 0.6)));\n";
+        "\t\t\t\tengine.variableEqDuckStrength = Math.min(1, asSettingNumber(App.settings.variableEqDuckStrength, 0.25));\n"
+        "\t\t\t\tengine.variableEqDepth = Math.min(1.5, asSettingNumber(App.settings.variableEqDepth, 1));\n"
+        "\t\t\t\tengine.variableEqNarrowEnabled = settingFlag(App.settings.variableEqNarrowEnabled, true);\n"
+        "\t\t\t\tengine.variableEqThresholdLufs = -20 - 30 * Math.max(0, Math.min(1, asSettingNumber(App.settings.variableEqSensitivity, 0.5)));\n";
     const size_t engine_norm_at = ui.find(old_engine_norm);
     if (engine_norm_at != std::string::npos) {
         ui.replace(engine_norm_at, old_engine_norm.size(), new_engine_norm);
@@ -6140,7 +6141,7 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\t\tmin: 0,\n"
         "\t\t\t\t\t\tmax: 1,\n"
         "\t\t\t\t\t\tstep: 0.05,\n"
-        "\t\t\t\t\t\tfallback: 0.6,\n"
+        "\t\t\t\t\t\tfallback: 0.5,\n"
         "\t\t\t\t\t\tformat: function (v) {\n"
         "\t\t\t\t\t\t\treturn Math.round(v * 100) + \"%\";\n"
         "\t\t\t\t\t\t},\n"
@@ -6149,7 +6150,7 @@ std::string patched_player_ui_text() {
         "\t\t\t\tutilityDependants.appendChild(\n"
         "\t\t\t\t\tUI.settingsSliderRow(\"variableEqDepth\", \"EQ Depth\", {\n"
         "\t\t\t\t\t\tmin: 0.5,\n"
-        "\t\t\t\t\t\tmax: 2,\n"
+        "\t\t\t\t\t\tmax: 1.5,\n"
         "\t\t\t\t\t\tstep: 0.1,\n"
         "\t\t\t\t\t\tfallback: 1,\n"
         "\t\t\t\t\t\tformat: function (v) {\n"
@@ -6171,13 +6172,21 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\t\t\tmin: 0,\n"
         "\t\t\t\t\t\t\tmax: 1,\n"
         "\t\t\t\t\t\t\tstep: 0.05,\n"
-        "\t\t\t\t\t\t\tfallback: 0.8,\n"
+        "\t\t\t\t\t\t\tfallback: 0.25,\n"
         "\t\t\t\t\t\t\tformat: function (v) {\n"
         "\t\t\t\t\t\t\t\treturn Math.round(v * 100) + \"%\";\n"
         "\t\t\t\t\t\t\t},\n"
         "\t\t\t\t\t\t})\n"
         "\t\t\t\t\t);\n"
         "\t\t\t\t}\n"
+        "\t\t\t\tutilityDependants.appendChild(\n"
+        "\t\t\t\t\tUI.settingsToggleRow(\n"
+        "\t\t\t\t\t\t\"variableEqNarrowEnabled\",\n"
+        "\t\t\t\t\t\t\"Narrow Stereo\",\n"
+        "\t\t\t\t\t\t\"Pulls The Music Toward The Center As The Game Gets Loud, So Footsteps And Guns Keep The Edges Of The Image\",\n"
+        "\t\t\t\t\t\ttrue\n"
+        "\t\t\t\t\t)\n"
+        "\t\t\t\t);\n"
         "\t\t\t\tutility.appendChild(utilityDependants);\n"
         "\t\t\t}\n"
         "\t\t\tif (audioOn && !utilityOn) {\n"
@@ -6529,8 +6538,9 @@ std::string patched_player_audio_engine_text() {
         "\t\tthis.variableEqFrom = \"flat\";\n"
         "\t\tthis.variableEqTo = \"game\";\n"
         "\t\tthis.variableEqVolumeEnabled = false;\n"
-        "\t\tthis.variableEqDuckStrength = 0.8;\n"
+        "\t\tthis.variableEqDuckStrength = 0.25;\n"
         "\t\tthis.variableEqDepth = 1;\n"
+        "\t\tthis.variableEqNarrowEnabled = true;\n"
         "\t\tthis.variableEqThresholdLufs = -38;\n"
         "\t\tthis.eqDuckAmount = 0;\n"
         "\t\tthis.eqDuckAt = 0;\n"
@@ -6790,6 +6800,28 @@ std::string patched_player_audio_engine_text() {
         engine.replace(duck_gain_at, old_duck_gain.size(), new_duck_gain);
     }
 
+    const std::string old_width_k =
+        "\t\tvar k = Mix.combineWidthK(\n"
+        "\t\t\tthis.diegeticWidthK(),\n"
+        "\t\t\tthis.currentDuckAmount(),\n"
+        "\t\t\tthis.gameImageNarrowEnabled,\n"
+        "\t\t\tthis.duckEnabled\n"
+        "\t\t);\n";
+    const std::string new_width_k =
+        "\t\tvar utilityWidth = !!this.variableEqEnabled;\n"
+        "\t\tvar k = Mix.combineWidthK(\n"
+        "\t\t\tthis.diegeticWidthK(),\n"
+        "\t\t\tutilityWidth ? (this.eqDuckAmount || 0) : this.currentDuckAmount(),\n"
+        "\t\t\tutilityWidth ? !!this.variableEqNarrowEnabled : this.gameImageNarrowEnabled,\n"
+        "\t\t\tutilityWidth ? true : this.duckEnabled\n"
+        "\t\t);\n";
+    const size_t width_k_at = engine.find(old_width_k);
+    if (width_k_at != std::string::npos) {
+        engine.replace(width_k_at, old_width_k.size(), new_width_k);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine did not set the stereo width in the usual place, so the EQ utility cannot narrow the image.");
+    }
+
     const std::string old_set_duck = "\tAudioEngine.prototype.setDuckDb = function (duckDb) {\n\t\tif (!this.audioContext || !this.duckGain || !this.duckEnabled) {\n\t\t\treturn;\n\t\t}\n";
     const std::string new_set_duck =
         "\tAudioEngine.prototype.variableEqCurve = function (preset) {\n"
@@ -6853,6 +6885,7 @@ std::string patched_player_audio_engine_text() {
         "\t\t\t\t\tthis.eqFilters[bandIndex].gain.setTargetAtTime(bandGain, eqNow, 0.2);\n"
         "\t\t\t\t}\n"
         "\t\t\t}\n"
+        "\t\t\tthis.applyWidthK(false, null, returning ? 0.4 : 0.15);\n"
         "\t\t\tif (this.variableEqVolumeEnabled) {\n"
         "\t\t\t\tvar target = clamp((Number(duckDb) || 0) * (Number(this.variableEqDuckStrength) || 0), eqProfile.maxDuckDb, 0);\n"
         "\t\t\t\tvar volumeRecovering = target > this.currentDuckDb;\n"

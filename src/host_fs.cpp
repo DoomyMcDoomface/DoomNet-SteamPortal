@@ -709,9 +709,11 @@ std::string patched_player_module(const std::string& module, std::string source)
             "\tvariableEqFrom = \"flat\",\n"
             "\tvariableEqTo = \"game\",\n"
             "\tvariableEqVolumeEnabled = false,\n"
-            "\tvariableEqDuckStrength = 0.8,\n"
+            "\tvariableEqDuckStrength = 0.25,\n"
             "\tvariableEqDepth = 1,\n"
-            "\tvariableEqSensitivity = 0.6,\n";
+            "\tvariableEqSensitivity = 0.5,\n"
+            "\tvariableEqNarrowEnabled = true,\n"
+            "\tvariableEqDefaultsRev = 0,\n";
         const size_t duck_at = normalized.find(old_duck);
         if (duck_at == std::string::npos) {
             if (normalized.find("gameDuckingEnabled") != std::string::npos) {
@@ -719,6 +721,26 @@ std::string patched_player_module(const std::string& module, std::string source)
             }
         } else {
             normalized.replace(duck_at, old_duck.size(), new_duck);
+        }
+        const std::string old_settings_load = "\tstate.values = with_defaults(loaded)\n";
+        const std::string new_settings_load =
+            "\t-- The EQ utility used to default to 60% sensitivity and 80% ducking. A saved value\n"
+            "\t-- that is still exactly the old default was never chosen, so it takes the new one.\n"
+            "\tif loaded.variableEqDefaultsRev == nil then\n"
+            "\t\tif loaded.variableEqSensitivity == 0.6 then\n"
+            "\t\t\tloaded.variableEqSensitivity = nil\n"
+            "\t\tend\n"
+            "\t\tif loaded.variableEqDuckStrength == 0.8 then\n"
+            "\t\t\tloaded.variableEqDuckStrength = nil\n"
+            "\t\tend\n"
+            "\t\tloaded.variableEqDefaultsRev = 1\n"
+            "\tend\n"
+            "\tstate.values = with_defaults(loaded)\n";
+        const size_t settings_load_at = normalized.find(old_settings_load);
+        if (settings_load_at != std::string::npos) {
+            normalized.replace(settings_load_at, old_settings_load.size(), new_settings_load);
+        } else if (normalized.find("with_defaults") != std::string::npos) {
+            log_event(L"warn", L"lua", L"The player settings did not load in the usual place, so the new EQ utility defaults cannot reach people who already had it.");
         }
         const std::string old_enum = "\teqPreset = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n";
         const std::string new_enum =
@@ -730,7 +752,7 @@ std::string patched_player_module(const std::string& module, std::string source)
             normalized.replace(enum_at, old_enum.size(), new_enum);
         }
         const std::string old_range = "\tduckStrength = { min = 0, max = 1 },\n";
-        const std::string new_range = "\tduckStrength = { min = 0, max = 1 },\n\tvariableEqDuckStrength = { min = 0, max = 1 },\n\tvariableEqDepth = { min = 0.5, max = 2 },\n\tvariableEqSensitivity = { min = 0, max = 1 },\n\tsongPopupOpacity = { min = 0.2, max = 1 },\n";
+        const std::string new_range = "\tduckStrength = { min = 0, max = 1 },\n\tvariableEqDuckStrength = { min = 0, max = 1 },\n\tvariableEqDepth = { min = 0.5, max = 1.5 },\n\tvariableEqSensitivity = { min = 0, max = 1 },\n\tsongPopupOpacity = { min = 0.2, max = 1 },\n";
         const size_t range_at = normalized.find(old_range);
         if (range_at != std::string::npos) {
             normalized.replace(range_at, old_range.size(), new_range);
