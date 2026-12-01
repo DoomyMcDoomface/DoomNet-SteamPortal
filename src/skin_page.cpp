@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.5-duck-trace\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.28.6-duck-keeps-polling\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.28.5-duck-trace") == std::string::npos) {
+        if (text.find("20261201-version-1.28.6-duck-keeps-polling") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.5\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.28.6\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -5912,11 +5912,34 @@ std::string patched_player_ui_text() {
     }
 
     const std::string old_duck_wanted = "\t\t\tvar wanted = !!(engine && engine.duckEnabled);\n";
-    const std::string new_duck_wanted = "\t\t\tvar wanted = !!(engine && (engine.duckEnabled || engine.variableEqEnabled));\n";
+    const std::string new_duck_wanted =
+        "\t\t\tvar duckSettings = App.settings || {};\n"
+        "\t\t\tvar wanted = !!(engine && (engine.duckEnabled || engine.variableEqEnabled)) || settingFlag(duckSettings.gameDuckingEnabled, false) || settingFlag(duckSettings.variableEqEnabled, false);\n";
     const size_t duck_wanted_at = ui.find(old_duck_wanted);
     if (duck_wanted_at != std::string::npos) {
         ui.replace(duck_wanted_at, old_duck_wanted.size(), new_duck_wanted);
     }
+    const std::string old_duck_off = "\t\t\t\tif (UI.duckPollTimer) {\n\t\t\t\t\tclearInterval(UI.duckPollTimer);\n\t\t\t\t\tUI.duckPollTimer = null;\n\t\t\t\t}\n";
+    const std::string new_duck_off =
+        "\t\t\t\tif (UI.duckPollTimer) {\n"
+        "\t\t\t\t\tclearInterval(UI.duckPollTimer);\n"
+        "\t\t\t\t\tUI.duckPollTimer = null;\n"
+        "\t\t\t\t\treportEvent(\"duck polling stopped: nothing asks for ducking any more\");\n"
+        "\t\t\t\t}\n";
+    const size_t duck_off_at = ui.find(old_duck_off);
+    if (duck_off_at != std::string::npos) {
+        ui.replace(duck_off_at, old_duck_off.size(), new_duck_off);
+    }
+    const std::string old_duck_on = "\t\t\tUI.duckPollFailures = 0;\n\t\t\tUI.duckPollTimer = setInterval(function () {\n";
+    const std::string new_duck_on =
+        "\t\t\tUI.duckPollFailures = 0;\n"
+        "\t\t\treportEvent(\"duck polling started\");\n"
+        "\t\t\tUI.duckPollTimer = setInterval(function () {\n";
+    const size_t duck_on_at = ui.find(old_duck_on);
+    if (duck_on_at != std::string::npos) {
+        ui.replace(duck_on_at, old_duck_on.size(), new_duck_on);
+    }
+
     const std::string old_duck_guard = "\t\t\t\tif (!App.engine || !App.engine.duckEnabled) {\n";
     const std::string new_duck_guard = "\t\t\t\tif (!App.engine || (!App.engine.duckEnabled && !App.engine.variableEqEnabled)) {\n";
     const size_t duck_guard_at = ui.find(old_duck_guard);
@@ -5940,7 +5963,7 @@ std::string patched_player_ui_text() {
         "\t\tdoomnetDuckTrace: function (data) {\n"
         "\t\t\ttry {\n"
         "\t\t\t\tvar now = Date.now();\n"
-        "\t\t\t\tif (UI._duckTraceAt && now - UI._duckTraceAt < 2000) {\n"
+        "\t\t\t\tif (UI._duckTraceAt && now - UI._duckTraceAt < 3000) {\n"
         "\t\t\t\t\treturn;\n"
         "\t\t\t\t}\n"
         "\t\t\t\tUI._duckTraceAt = now;\n"
