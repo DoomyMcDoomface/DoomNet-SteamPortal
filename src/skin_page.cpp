@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.29.2-eq-returns\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.30.0-custom-eq-slots\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.29.2-eq-returns") == std::string::npos) {
+        if (text.find("20261201-version-1.30.0-custom-eq-slots") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.29.2\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.0\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -1698,6 +1698,51 @@ std::string patched_player_ui_text() {
         "\t\t\treturn UI.doomnetNoThumb[thumb] ? url : thumb;\n"
         "\t\t},\n"
         "\n"
+        "\t\tdoomnetEqSlot: function (preset) {\n"
+        "\t\t\tif (preset === \"custom\") {\n"
+        "\t\t\t\treturn \"custom1\";\n"
+        "\t\t\t}\n"
+        "\t\t\tif (preset === \"custom1\" || preset === \"custom2\" || preset === \"custom3\") {\n"
+        "\t\t\t\treturn preset;\n"
+        "\t\t\t}\n"
+        "\t\t\treturn \"\";\n"
+        "\t\t},\n"
+        "\n"
+        "\t\tdoomnetEqBandKey: function (slot, bandKey) {\n"
+        "\t\t\treturn \"eqSlot\" + String(slot).charAt(6) + \"_\" + String(bandKey).replace(/^eq/, \"\");\n"
+        "\t\t},\n"
+        "\n"
+        "\t\tdoomnetActiveEqBands: function () {\n"
+        "\t\t\tvar slot = UI.doomnetEqSlot(App.settings && App.settings.eqPreset) || \"custom1\";\n"
+        "\t\t\tvar labels = [[\"32\", \"32\"], [\"64\", \"64\"], [\"125\", \"125\"], [\"250\", \"250\"], [\"500\", \"500\"], [\"1000\", \"1k\"], [\"2000\", \"2k\"], [\"4000\", \"4k\"], [\"8000\", \"8k\"], [\"16000\", \"16k\"]];\n"
+        "\t\t\treturn labels.map(function (band) {\n"
+        "\t\t\t\treturn [UI.doomnetEqBandKey(slot, band[0]), band[1]];\n"
+        "\t\t\t});\n"
+        "\t\t},\n"
+        "\n"
+        "\t\tdoomnetEqNameRow: function (key, fallback) {\n"
+        "\t\t\tvar wrapper = el(\"div\", \"smp-setting-block\");\n"
+        "\t\t\tvar row = el(\"div\", \"smp-settings-row\");\n"
+        "\t\t\trow.appendChild(el(\"span\", \"smp-settings-label\", { text: fallback }));\n"
+        "\t\t\tvar input = el(\"input\", \"smp-eq-name-input\", { type: \"text\", value: (App.settings && App.settings[key]) || fallback, maxlength: \"24\" });\n"
+        "\t\t\tvar commit = function () {\n"
+        "\t\t\t\tvar name = String(input.value || \"\").replace(/[\\u0000-\\u001f]/g, \"\").slice(0, 24);\n"
+        "\t\t\t\tif (!name) {\n"
+        "\t\t\t\t\tname = fallback;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tinput.value = name;\n"
+        "\t\t\t\tif (App.settings[key] === name) {\n"
+        "\t\t\t\t\treturn;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tUI.commitSetting(key, name, true);\n"
+        "\t\t\t};\n"
+        "\t\t\tinput.addEventListener(\"change\", commit);\n"
+        "\t\t\tinput.addEventListener(\"blur\", commit);\n"
+        "\t\t\trow.appendChild(input);\n"
+        "\t\t\twrapper.appendChild(row);\n"
+        "\t\t\treturn wrapper;\n"
+        "\t\t},\n"
+        "\n"
         "\t\tdoomnetEqCurve: function () {\n"
         "\t\t\tvar keys = [\"eq32\", \"eq64\", \"eq125\", \"eq250\", \"eq500\", \"eq1000\", \"eq2000\", \"eq4000\", \"eq8000\", \"eq16000\"];\n"
         "\t\t\tvar labels = [\"32\", \"64\", \"125\", \"250\", \"500\", \"1k\", \"2k\", \"4k\", \"8k\", \"16k\"];\n"
@@ -1711,8 +1756,12 @@ std::string patched_player_ui_text() {
         "\t\t\t\tvocal: [-3, -2, -1, 0, 2, 4, 4, 2, 0, -2],\n"
         "\t\t\t\trock: [4, 3, 1, -1, -2, 1, 3, 4, 4, 3]\n"
         "\t\t\t};\n"
-        "\t\t\tvar names = { flat: \"Flat\", game: \"Game Mix\", soft: \"Soft\", punch: \"Punch\", bass: \"Bass Boost\", treble: \"Treble Boost\", vocal: \"Vocal Clarity\", rock: \"Rock\", custom: \"Custom\" };\n"
-        "\t\t\tvar order = [\"flat\", \"game\", \"soft\", \"punch\", \"bass\", \"treble\", \"vocal\", \"rock\", \"custom\"];\n"
+        "\t\t\tvar named = function (key, fallback) {\n"
+        "\t\t\t\tvar name = App.settings && App.settings[key];\n"
+        "\t\t\t\treturn typeof name === \"string\" && name ? name : fallback;\n"
+        "\t\t\t};\n"
+        "\t\t\tvar names = { flat: \"Flat\", game: \"Game Mix\", soft: \"Soft\", punch: \"Punch\", bass: \"Bass Boost\", treble: \"Treble Boost\", vocal: \"Vocal Clarity\", rock: \"Rock\", custom: named(\"eqSlot1Name\", \"Custom 1\"), custom1: named(\"eqSlot1Name\", \"Custom 1\"), custom2: named(\"eqSlot2Name\", \"Custom 2\"), custom3: named(\"eqSlot3Name\", \"Custom 3\") };\n"
+        "\t\t\tvar order = [\"flat\", \"game\", \"soft\", \"punch\", \"bass\", \"treble\", \"vocal\", \"rock\", \"custom1\", \"custom2\", \"custom3\"];\n"
         "\t\t\tvar options = [];\n"
         "\t\t\tvar n;\n"
         "\t\t\tfor (n = 0; n < order.length; n++) {\n"
@@ -1722,9 +1771,14 @@ std::string patched_player_ui_text() {
         "\t\t\tvar engine = App.engine;\n"
         "\t\t\tvar gains;\n"
         "\t\t\tvar eqOn = settingFlag(App.settings && App.settings.eqEnabled, true);\n"
-        "\t\t\tif (preset !== \"custom\" && presets[preset]) {\n"
+        "\t\t\tvar slot = UI.doomnetEqSlot(preset);\n"
+        "\t\t\tif (presets[preset]) {\n"
         "\t\t\t\tgains = presets[preset].slice();\n"
-        "\t\t\t} else if (preset !== \"custom\" && eqOn && engine && engine.eqFilters && engine.eqFilters.length === 10) {\n"
+        "\t\t\t} else if (slot) {\n"
+        "\t\t\t\tgains = keys.map(function (key) {\n"
+        "\t\t\t\t\treturn Math.round(asSettingNumber(App.settings[UI.doomnetEqBandKey(slot, key)], 0));\n"
+        "\t\t\t\t});\n"
+        "\t\t\t} else if (eqOn && engine && engine.eqFilters && engine.eqFilters.length === 10) {\n"
         "\t\t\t\tgains = [];\n"
         "\t\t\t\tvar band;\n"
         "\t\t\t\tfor (band = 0; band < 10; band++) {\n"
@@ -1741,17 +1795,17 @@ std::string patched_player_ui_text() {
         "\t\tdoomnetApplyEqBand: function (index, value, commit) {\n"
         "\t\t\tvar curve = UI.doomnetEqCurve();\n"
         "\t\t\tvar next = Math.max(-12, Math.min(12, value));\n"
-        "\t\t\tif (curve.preset !== \"custom\") {\n"
+        "\t\t\tif (!UI.doomnetEqSlot(curve.preset)) {\n"
         "\t\t\t\tcurve.gains[index] = next;\n"
         "\t\t\t\tvar i;\n"
         "\t\t\t\tfor (i = 0; i < curve.keys.length; i++) {\n"
-        "\t\t\t\t\tApp.settings[curve.keys[i]] = curve.gains[i];\n"
+        "\t\t\t\t\tApp.settings[UI.doomnetEqBandKey(\"custom1\", curve.keys[i])] = curve.gains[i];\n"
         "\t\t\t\t}\n"
-        "\t\t\t\tApp.settings.eqPreset = \"custom\";\n"
+        "\t\t\t\tApp.settings.eqPreset = \"custom1\";\n"
         "\t\t\t\tApp.settings.eqEnabled = true;\n"
         "\t\t\t\tUI._doomnetEqBecameCustom = true;\n"
         "\t\t\t} else {\n"
-        "\t\t\t\tApp.settings[curve.keys[index]] = next;\n"
+        "\t\t\t\tApp.settings[UI.doomnetEqBandKey(UI.doomnetEqSlot(curve.preset), curve.keys[index])] = next;\n"
         "\t\t\t}\n"
         "\t\t\tUI.applySettingsToEngine();\n"
         "\t\t\tpushMixToAudioOwner(App.settings);\n"
@@ -1760,10 +1814,10 @@ std::string patched_player_ui_text() {
         "\t\t\t}\n"
         "\t\t\tif (UI._doomnetEqBecameCustom) {\n"
         "\t\t\t\tUI._doomnetEqBecameCustom = false;\n"
-        "\t\t\t\tvar writes = [[\"eqPreset\", \"custom\"], [\"eqEnabled\", true]];\n"
+        "\t\t\t\tvar writes = [[\"eqPreset\", \"custom1\"], [\"eqEnabled\", true]];\n"
         "\t\t\t\tvar band;\n"
         "\t\t\t\tfor (band = 0; band < curve.keys.length; band++) {\n"
-        "\t\t\t\t\twrites.push([curve.keys[band], App.settings[curve.keys[band]]]);\n"
+        "\t\t\t\t\twrites.push([UI.doomnetEqBandKey(\"custom1\", curve.keys[band]), App.settings[UI.doomnetEqBandKey(\"custom1\", curve.keys[band])]]);\n"
         "\t\t\t\t}\n"
         "\t\t\t\tvar chain = Promise.resolve();\n"
         "\t\t\t\twrites.forEach(function (pair) {\n"
@@ -1773,7 +1827,7 @@ std::string patched_player_ui_text() {
         "\t\t\t\t});\n"
         "\t\t\t\treturn;\n"
         "\t\t\t}\n"
-        "\t\t\tUI.commitSetting(curve.keys[index], next, false);\n"
+        "\t\t\tUI.commitSetting(UI.doomnetEqBandKey(UI.doomnetEqSlot(curve.preset), curve.keys[index]), next, false);\n"
         "\t\t},\n"
         "\n"
         "\t\tdoomnetPaintEqSlider: function (slider) {\n"
@@ -5886,6 +5940,106 @@ std::string patched_player_ui_text() {
         art_done_at += done_marker.size();
     }
 
+    const std::string old_eq_gains =
+        "\t\t\t\tif (App.settings.eqPreset) {\n"
+        "\t\t\t\t\tengine.eqPreset = App.settings.eqPreset;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tengine.eqGains = [\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq32, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq64, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq125, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq250, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq500, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq1000, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq2000, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq4000, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq8000, 0),\n"
+        "\t\t\t\t\tasSettingNumber(App.settings.eq16000, 0),\n"
+        "\t\t\t\t];\n";
+    const std::string new_eq_gains =
+        "\t\t\t\tif (App.settings.eqPreset) {\n"
+        "\t\t\t\t\tengine.eqPreset = App.settings.eqPreset === \"custom\" ? \"custom1\" : App.settings.eqPreset;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tengine.eqCurves = {};\n"
+        "\t\t\t\t[\"1\", \"2\", \"3\"].forEach(function (slot) {\n"
+        "\t\t\t\t\tengine.eqCurves[\"custom\" + slot] = [\"32\", \"64\", \"125\", \"250\", \"500\", \"1000\", \"2000\", \"4000\", \"8000\", \"16000\"].map(function (band) {\n"
+        "\t\t\t\t\t\treturn asSettingNumber(App.settings[\"eqSlot\" + slot + \"_\" + band], 0);\n"
+        "\t\t\t\t\t});\n"
+        "\t\t\t\t});\n"
+        "\t\t\t\tif (engine.eqCurves[engine.eqPreset]) {\n"
+        "\t\t\t\t\tengine.eqGains = engine.eqCurves[engine.eqPreset].slice();\n"
+        "\t\t\t\t} else {\n"
+        "\t\t\t\t\tengine.eqGains = [\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq32, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq64, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq125, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq250, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq500, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq1000, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq2000, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq4000, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq8000, 0),\n"
+        "\t\t\t\t\t\tasSettingNumber(App.settings.eq16000, 0),\n"
+        "\t\t\t\t\t];\n"
+        "\t\t\t\t}\n";
+    const size_t eq_gains_at = ui.find(old_eq_gains);
+    if (eq_gains_at != std::string::npos) {
+        ui.replace(eq_gains_at, old_eq_gains.size(), new_eq_gains);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not copy the custom EQ curve in the usual place, so the three custom EQ slots cannot be heard.");
+    }
+
+    const std::string old_custom_preset = "{ value: \"custom\", label: \"Custom\", hint: \"The ten faders below are the live curve. Switching away and back does not erase them.\" },";
+    const std::string new_custom_preset =
+        "{ value: \"custom1\", label: (App.settings.eqSlot1Name || \"Custom 1\"), hint: \"One of your three saved curves. Rename it under Misc Features. Switching away and back does not erase it.\" },\n"
+        "\t\t\t\t\t{ value: \"custom2\", label: (App.settings.eqSlot2Name || \"Custom 2\"), hint: \"One of your three saved curves. Rename it under Misc Features. Switching away and back does not erase it.\" },\n"
+        "\t\t\t\t\t{ value: \"custom3\", label: (App.settings.eqSlot3Name || \"Custom 3\"), hint: \"One of your three saved curves. Rename it under Misc Features. Switching away and back does not erase it.\" },";
+    const size_t custom_preset_at = ui.find(old_custom_preset);
+    if (custom_preset_at != std::string::npos) {
+        ui.replace(custom_preset_at, old_custom_preset.size(), new_custom_preset);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not list Custom in the EQ presets, so the three custom EQ slots have nowhere to appear.");
+    }
+    const std::string old_custom_faders = "if (App.settings.eqPreset === \"custom\") {";
+    const std::string new_custom_faders = "if (App.settings.eqPreset === \"custom\" || App.settings.eqPreset === \"custom1\" || App.settings.eqPreset === \"custom2\" || App.settings.eqPreset === \"custom3\") {";
+    const size_t custom_faders_at = ui.find(old_custom_faders);
+    if (custom_faders_at != std::string::npos) {
+        ui.replace(custom_faders_at, old_custom_faders.size(), new_custom_faders);
+    }
+    const std::string old_fader_keys =
+        "\t\t\t[\n"
+        "\t\t\t\t[\"eq32\", \"32\"],\n"
+        "\t\t\t\t[\"eq64\", \"64\"],\n"
+        "\t\t\t\t[\"eq125\", \"125\"],\n"
+        "\t\t\t\t[\"eq250\", \"250\"],\n"
+        "\t\t\t\t[\"eq500\", \"500\"],\n"
+        "\t\t\t\t[\"eq1000\", \"1k\"],\n"
+        "\t\t\t\t[\"eq2000\", \"2k\"],\n"
+        "\t\t\t\t[\"eq4000\", \"4k\"],\n"
+        "\t\t\t\t[\"eq8000\", \"8k\"],\n"
+        "\t\t\t\t[\"eq16000\", \"16k\"],\n"
+        "\t\t\t].forEach(function (band) {";
+    const std::string new_fader_keys = "UI.doomnetActiveEqBands().forEach(function (band) {";
+    const size_t fader_keys_at = ui.find(old_fader_keys);
+    if (fader_keys_at != std::string::npos) {
+        ui.replace(fader_keys_at, old_fader_keys.size(), new_fader_keys);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not draw the EQ faders in the usual place, so a custom EQ slot cannot be edited.");
+    }
+    const std::string old_misc = "\t\t\tvar soon = el(\"div\", \"smp-setting-block smp-coming-soon\");\n";
+    const std::string new_misc =
+        "\t\t\tsection.appendChild(el(\"div\", \"smp-hint\", { text: \"Names for your three custom EQ curves. They show up in EQ Preset and in Doomy's Variable EQ Utility.\" }));\n"
+        "\t\t\tsection.appendChild(UI.doomnetEqNameRow(\"eqSlot1Name\", \"Custom 1\"));\n"
+        "\t\t\tsection.appendChild(UI.doomnetEqNameRow(\"eqSlot2Name\", \"Custom 2\"));\n"
+        "\t\t\tsection.appendChild(UI.doomnetEqNameRow(\"eqSlot3Name\", \"Custom 3\"));\n"
+        "\t\t\tvar soon = el(\"div\", \"smp-setting-block smp-coming-soon\");\n";
+    const size_t misc_at = ui.find(old_misc);
+    if (misc_at != std::string::npos) {
+        ui.replace(misc_at, old_misc.size(), new_misc);
+    } else {
+        log_event(L"warn", L"inject", L"The player did not draw Misc Features in the usual place, so the custom EQ names have nowhere to be edited.");
+    }
+
     const std::string old_engine_norm =
         "\t\t\t\tengine.normalizeEnabled = settingFlag(App.settings.loudnessNormalizationEnabled, engine.normalizeEnabled);\n"
         "\t\t\t\tengine.targetLufs = asSettingNumber(App.settings.targetLufs, engine.targetLufs);\n"
@@ -6025,7 +6179,9 @@ std::string patched_player_ui_text() {
         "\t\t\t\t{ value: \"treble\", label: \"Treble Boost\" },\n"
         "\t\t\t\t{ value: \"vocal\", label: \"Vocal Clarity\" },\n"
         "\t\t\t\t{ value: \"rock\", label: \"Rock\" },\n"
-        "\t\t\t\t{ value: \"custom\", label: \"Custom\" },\n"
+        "\t\t\t\t{ value: \"custom1\", label: (App.settings.eqSlot1Name || \"Custom 1\") },\n"
+        "\t\t\t\t{ value: \"custom2\", label: (App.settings.eqSlot2Name || \"Custom 2\") },\n"
+        "\t\t\t\t{ value: \"custom3\", label: (App.settings.eqSlot3Name || \"Custom 3\") },\n"
         "\t\t\t];\n"
         "\t\t\tUI.appendFeatureBlock(\n"
         "\t\t\t\tsection,\n"
@@ -6825,7 +6981,13 @@ std::string patched_player_audio_engine_text() {
     const std::string old_set_duck = "\tAudioEngine.prototype.setDuckDb = function (duckDb) {\n\t\tif (!this.audioContext || !this.duckGain || !this.duckEnabled) {\n\t\t\treturn;\n\t\t}\n";
     const std::string new_set_duck =
         "\tAudioEngine.prototype.variableEqCurve = function (preset) {\n"
-        "\t\tif (preset === \"custom\" || !EQ_PRESETS[preset]) {\n"
+        "\t\tif (preset === \"custom\") {\n"
+        "\t\t\tpreset = \"custom1\";\n"
+        "\t\t}\n"
+        "\t\tif (this.eqCurves && this.eqCurves[preset]) {\n"
+        "\t\t\treturn this.eqCurves[preset];\n"
+        "\t\t}\n"
+        "\t\tif (!EQ_PRESETS[preset]) {\n"
         "\t\t\treturn this.eqGains || EQ_PRESETS.flat;\n"
         "\t\t}\n"
         "\t\treturn EQ_PRESETS[preset];\n"
@@ -6947,6 +7109,7 @@ std::string patched_player_css_text() {
         "\n.smp-feature-block.is-locked{opacity:0.45;}"
         "\n.smp-feature-block.is-locked .smp-toggle-row{pointer-events:none;cursor:default;}"
         "\n.smp-feature-block.is-locked .smp-toggle-checkbox{cursor:default;}"
+        "\n.smp-eq-name-input{flex:1;min-width:0;height:28px;padding:0 8px;border-radius:3px;border:1px solid var(--smp-border);background:var(--smp-bg-panel);color:var(--smp-text);font:inherit;font-size:12px;}"
         "\n.smp-nptab-artist.smp-artist-link{pointer-events:none;}"
         "\n.smp-nptab-artist.smp-artist-link .smp-marquee-inner{pointer-events:auto;cursor:pointer;display:inline-block;}"
         "\n.smp-nptab-artist.smp-artist-link:hover,.smp-nptab-artist.smp-artist-link:focus-visible{color:inherit;text-decoration:none;}"

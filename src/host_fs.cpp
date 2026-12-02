@@ -713,7 +713,41 @@ std::string patched_player_module(const std::string& module, std::string source)
             "\tvariableEqDepth = 1,\n"
             "\tvariableEqSensitivity = 0.5,\n"
             "\tvariableEqNarrowEnabled = true,\n"
-            "\tvariableEqDefaultsRev = 0,\n";
+            "\tvariableEqDefaultsRev = 0,\n"
+            "		eqSlot1_32 = 0,\n"
+            "		eqSlot1_64 = 0,\n"
+            "		eqSlot1_125 = 0,\n"
+            "		eqSlot1_250 = 0,\n"
+            "		eqSlot1_500 = 0,\n"
+            "		eqSlot1_1000 = 0,\n"
+            "		eqSlot1_2000 = 0,\n"
+            "		eqSlot1_4000 = 0,\n"
+            "		eqSlot1_8000 = 0,\n"
+            "		eqSlot1_16000 = 0,\n"
+            "		eqSlot2_32 = 0,\n"
+            "		eqSlot2_64 = 0,\n"
+            "		eqSlot2_125 = 0,\n"
+            "		eqSlot2_250 = 0,\n"
+            "		eqSlot2_500 = 0,\n"
+            "		eqSlot2_1000 = 0,\n"
+            "		eqSlot2_2000 = 0,\n"
+            "		eqSlot2_4000 = 0,\n"
+            "		eqSlot2_8000 = 0,\n"
+            "		eqSlot2_16000 = 0,\n"
+            "		eqSlot3_32 = 0,\n"
+            "		eqSlot3_64 = 0,\n"
+            "		eqSlot3_125 = 0,\n"
+            "		eqSlot3_250 = 0,\n"
+            "		eqSlot3_500 = 0,\n"
+            "		eqSlot3_1000 = 0,\n"
+            "		eqSlot3_2000 = 0,\n"
+            "		eqSlot3_4000 = 0,\n"
+            "		eqSlot3_8000 = 0,\n"
+            "		eqSlot3_16000 = 0,\n"
+            "\teqSlot1Name = \"Custom 1\",\n"
+            "\teqSlot2Name = \"Custom 2\",\n"
+            "\teqSlot3Name = \"Custom 3\",\n"
+            "		eqSlotRev = 0,\n";
         const size_t duck_at = normalized.find(old_duck);
         if (duck_at == std::string::npos) {
             if (normalized.find("gameDuckingEnabled") != std::string::npos) {
@@ -735,7 +769,31 @@ std::string patched_player_module(const std::string& module, std::string source)
             "\t\tend\n"
             "\t\tloaded.variableEqDefaultsRev = 1\n"
             "\tend\n"
-            "\tstate.values = with_defaults(loaded)\n";
+            "\tlocal doomnetSaveSlots = false\n"
+            "\tif loaded.eqSlotRev == nil then\n"
+            "\t\tlocal bands = { \"32\", \"64\", \"125\", \"250\", \"500\", \"1000\", \"2000\", \"4000\", \"8000\", \"16000\" }\n"
+            "\t\tlocal bandIndex, band\n"
+            "\t\tfor bandIndex, band in ipairs(bands) do\n"
+            "\t\t\tif loaded[\"eqSlot1_\" .. band] == nil then\n"
+            "\t\t\t\tloaded[\"eqSlot1_\" .. band] = loaded[\"eq\" .. band]\n"
+            "\t\t\tend\n"
+            "\t\tend\n"
+            "\t\tif loaded.eqPreset == \"custom\" then\n"
+            "\t\t\tloaded.eqPreset = \"custom1\"\n"
+            "\t\tend\n"
+            "\t\tif loaded.variableEqFrom == \"custom\" then\n"
+            "\t\t\tloaded.variableEqFrom = \"custom1\"\n"
+            "\t\tend\n"
+            "\t\tif loaded.variableEqTo == \"custom\" then\n"
+            "\t\t\tloaded.variableEqTo = \"custom1\"\n"
+            "\t\tend\n"
+            "\t\tloaded.eqSlotRev = 1\n"
+            "\t\tdoomnetSaveSlots = true\n"
+            "\tend\n"
+            "\tstate.values = with_defaults(loaded)\n"
+            "\tif doomnetSaveSlots then\n"
+            "\t\tpcall(utils.write_file, settings_path(), json.encode(state.values))\n"
+            "\tend\n";
         const size_t settings_load_at = normalized.find(old_settings_load);
         if (settings_load_at != std::string::npos) {
             normalized.replace(settings_load_at, old_settings_load.size(), new_settings_load);
@@ -744,18 +802,37 @@ std::string patched_player_module(const std::string& module, std::string source)
         }
         const std::string old_enum = "\teqPreset = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n";
         const std::string new_enum =
-            "\teqPreset = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n"
-            "\tvariableEqFrom = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n"
-            "\tvariableEqTo = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true },\n";
+            "\teqPreset = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true, custom1 = true, custom2 = true, custom3 = true },\n"
+            "\tvariableEqFrom = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true, custom1 = true, custom2 = true, custom3 = true },\n"
+            "\tvariableEqTo = { flat = true, game = true, soft = true, punch = true, bass = true, treble = true, vocal = true, rock = true, custom = true, custom1 = true, custom2 = true, custom3 = true },\n";
         const size_t enum_at = normalized.find(old_enum);
         if (enum_at != std::string::npos) {
             normalized.replace(enum_at, old_enum.size(), new_enum);
         }
         const std::string old_range = "\tduckStrength = { min = 0, max = 1 },\n";
-        const std::string new_range = "\tduckStrength = { min = 0, max = 1 },\n\tvariableEqDuckStrength = { min = 0, max = 1 },\n\tvariableEqDepth = { min = 0.5, max = 1.5 },\n\tvariableEqSensitivity = { min = 0, max = 1 },\n\tsongPopupOpacity = { min = 0.2, max = 1 },\n";
+        const std::string new_range = "\tduckStrength = { min = 0, max = 1 },\n\tvariableEqDuckStrength = { min = 0, max = 1 },\n\tvariableEqDepth = { min = 0.5, max = 1.5 },\n\tvariableEqSensitivity = { min = 0, max = 1 },\n\tsongPopupOpacity = { min = 0.2, max = 1 },\n\teqSlot1_32 = { min = -12, max = 12 },\n\teqSlot1_64 = { min = -12, max = 12 },\n\teqSlot1_125 = { min = -12, max = 12 },\n\teqSlot1_250 = { min = -12, max = 12 },\n\teqSlot1_500 = { min = -12, max = 12 },\n\teqSlot1_1000 = { min = -12, max = 12 },\n\teqSlot1_2000 = { min = -12, max = 12 },\n\teqSlot1_4000 = { min = -12, max = 12 },\n\teqSlot1_8000 = { min = -12, max = 12 },\n\teqSlot1_16000 = { min = -12, max = 12 },\n\teqSlot2_32 = { min = -12, max = 12 },\n\teqSlot2_64 = { min = -12, max = 12 },\n\teqSlot2_125 = { min = -12, max = 12 },\n\teqSlot2_250 = { min = -12, max = 12 },\n\teqSlot2_500 = { min = -12, max = 12 },\n\teqSlot2_1000 = { min = -12, max = 12 },\n\teqSlot2_2000 = { min = -12, max = 12 },\n\teqSlot2_4000 = { min = -12, max = 12 },\n\teqSlot2_8000 = { min = -12, max = 12 },\n\teqSlot2_16000 = { min = -12, max = 12 },\n\teqSlot3_32 = { min = -12, max = 12 },\n\teqSlot3_64 = { min = -12, max = 12 },\n\teqSlot3_125 = { min = -12, max = 12 },\n\teqSlot3_250 = { min = -12, max = 12 },\n\teqSlot3_500 = { min = -12, max = 12 },\n\teqSlot3_1000 = { min = -12, max = 12 },\n\teqSlot3_2000 = { min = -12, max = 12 },\n\teqSlot3_4000 = { min = -12, max = 12 },\n\teqSlot3_8000 = { min = -12, max = 12 },\n\teqSlot3_16000 = { min = -12, max = 12 },\n";
         const size_t range_at = normalized.find(old_range);
         if (range_at != std::string::npos) {
             normalized.replace(range_at, old_range.size(), new_range);
+        }
+        const std::string old_eq_name = "\treturn numeric\n\tend\n\n\treturn value\nend\n";
+        const std::string new_eq_name =
+            "\treturn numeric\n"
+            "\tend\n"
+            "\n"
+            "\tif key == \"eqSlot1Name\" or key == \"eqSlot2Name\" or key == \"eqSlot3Name\" then\n"
+            "\t\tlocal name = tostring(value or \"\"):gsub(\"%c\", \"\"):sub(1, 24)\n"
+            "\t\tif name == \"\" then\n"
+            "\t\t\treturn nil\n"
+            "\t\tend\n"
+            "\t\treturn name\n"
+            "\tend\n"
+            "\n"
+            "\treturn value\n"
+            "end\n";
+        const size_t eq_name_at = normalized.find(old_eq_name);
+        if (eq_name_at != std::string::npos) {
+            normalized.replace(eq_name_at, old_eq_name.size(), new_eq_name);
         }
         const std::string old_place = "\tmotionLevel = \"full\", -- full | reduced | off\n";
         const std::string new_place = "\tmotionLevel = \"full\", -- full | reduced | off\n\tsongPopupPlace = \"topMiddle\",\n\tsongPopupOpacity = 0.7,\n";
