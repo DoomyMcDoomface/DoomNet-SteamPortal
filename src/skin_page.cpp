@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.30.0-custom-eq-slots\"";
+    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.30.1-custom-eq-slots\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.30.0-custom-eq-slots") == std::string::npos) {
+        if (text.find("20261201-version-1.30.1-custom-eq-slots") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.0\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.1\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -2992,6 +2992,128 @@ std::string patched_player_ui_text() {
     const size_t paint_at = ui.find(old_paint);
     if (paint_at != std::string::npos) {
         ui.replace(paint_at, old_paint.size(), new_paint);
+    }
+    // The installed player file already contains an older copy of this EQ code.
+    // The block above only matches the original file, so an update would keep
+    // the single Custom entry and call the rename rows without defining them.
+    if (ui.find("doomnetEqSlot") == std::string::npos && ui.find("doomnetEqCurve: function ()") != std::string::npos) {
+        const std::string old_curve_start = "\t\tdoomnetEqCurve: function () {\n";
+        const std::string new_curve_start =
+            "\t\tdoomnetEqSlot: function (preset) {\n"
+            "\t\t\tif (preset === \"custom\") {\n"
+            "\t\t\t\treturn \"custom1\";\n"
+            "\t\t\t}\n"
+            "\t\t\tif (preset === \"custom1\" || preset === \"custom2\" || preset === \"custom3\") {\n"
+            "\t\t\t\treturn preset;\n"
+            "\t\t\t}\n"
+            "\t\t\treturn \"\";\n"
+            "\t\t},\n"
+            "\n"
+            "\t\tdoomnetEqBandKey: function (slot, bandKey) {\n"
+            "\t\t\treturn \"eqSlot\" + String(slot).charAt(6) + \"_\" + String(bandKey).replace(/^eq/, \"\");\n"
+            "\t\t},\n"
+            "\n"
+            "\t\tdoomnetActiveEqBands: function () {\n"
+            "\t\t\tvar slot = UI.doomnetEqSlot(App.settings && App.settings.eqPreset) || \"custom1\";\n"
+            "\t\t\tvar labels = [[\"32\", \"32\"], [\"64\", \"64\"], [\"125\", \"125\"], [\"250\", \"250\"], [\"500\", \"500\"], [\"1000\", \"1k\"], [\"2000\", \"2k\"], [\"4000\", \"4k\"], [\"8000\", \"8k\"], [\"16000\", \"16k\"]];\n"
+            "\t\t\treturn labels.map(function (band) {\n"
+            "\t\t\t\treturn [UI.doomnetEqBandKey(slot, band[0]), band[1]];\n"
+            "\t\t\t});\n"
+            "\t\t},\n"
+            "\n"
+            "\t\tdoomnetEqNameRow: function (key, fallback) {\n"
+            "\t\t\tvar wrapper = el(\"div\", \"smp-setting-block\");\n"
+            "\t\t\tvar row = el(\"div\", \"smp-settings-row\");\n"
+            "\t\t\trow.appendChild(el(\"span\", \"smp-settings-label\", { text: fallback }));\n"
+            "\t\t\tvar input = el(\"input\", \"smp-eq-name-input\", { type: \"text\", value: (App.settings && App.settings[key]) || fallback, maxlength: \"24\" });\n"
+            "\t\t\tvar commit = function () {\n"
+            "\t\t\t\tvar name = String(input.value || \"\").replace(/[\\u0000-\\u001f]/g, \"\").slice(0, 24);\n"
+            "\t\t\t\tif (!name) {\n"
+            "\t\t\t\t\tname = fallback;\n"
+            "\t\t\t\t}\n"
+            "\t\t\t\tinput.value = name;\n"
+            "\t\t\t\tif (App.settings[key] === name) {\n"
+            "\t\t\t\t\treturn;\n"
+            "\t\t\t\t}\n"
+            "\t\t\t\tUI.commitSetting(key, name, true);\n"
+            "\t\t\t};\n"
+            "\t\t\tinput.addEventListener(\"change\", commit);\n"
+            "\t\t\tinput.addEventListener(\"blur\", commit);\n"
+            "\t\t\trow.appendChild(input);\n"
+            "\t\t\twrapper.appendChild(row);\n"
+            "\t\t\treturn wrapper;\n"
+            "\t\t},\n"
+            "\n"
+            "\t\tdoomnetEqCurve: function () {\n";
+        const size_t curve_start_at = ui.find(old_curve_start);
+        if (curve_start_at != std::string::npos) {
+            ui.replace(curve_start_at, old_curve_start.size(), new_curve_start);
+        }
+    }
+    const std::string old_curve_names = "custom: \"Custom\" };\n\t\t\tvar order = [\"flat\", \"game\", \"soft\", \"punch\", \"bass\", \"treble\", \"vocal\", \"rock\", \"custom\"];";
+    const std::string new_curve_names =
+        "custom: (App.settings && App.settings.eqSlot1Name) || \"Custom 1\", custom1: (App.settings && App.settings.eqSlot1Name) || \"Custom 1\", custom2: (App.settings && App.settings.eqSlot2Name) || \"Custom 2\", custom3: (App.settings && App.settings.eqSlot3Name) || \"Custom 3\" };\n"
+        "\t\t\tvar order = [\"flat\", \"game\", \"soft\", \"punch\", \"bass\", \"treble\", \"vocal\", \"rock\", \"custom1\", \"custom2\", \"custom3\"];";
+    const size_t curve_names_at = ui.find(old_curve_names);
+    if (curve_names_at != std::string::npos) {
+        ui.replace(curve_names_at, old_curve_names.size(), new_curve_names);
+    }
+    const std::string old_curve_gains = "if (preset !== \"custom\" && presets[preset]) {\n\t\t\t\tgains = presets[preset].slice();\n\t\t\t} else if (preset !== \"custom\" && eqOn && engine && engine.eqFilters && engine.eqFilters.length === 10) {";
+    const std::string new_curve_gains =
+        "var slot = UI.doomnetEqSlot(preset);\n"
+        "\t\t\tif (presets[preset]) {\n"
+        "\t\t\t\tgains = presets[preset].slice();\n"
+        "\t\t\t} else if (slot) {\n"
+        "\t\t\t\tgains = keys.map(function (key) {\n"
+        "\t\t\t\t\treturn Math.round(asSettingNumber(App.settings[UI.doomnetEqBandKey(slot, key)], 0));\n"
+        "\t\t\t\t});\n"
+        "\t\t\t} else if (eqOn && engine && engine.eqFilters && engine.eqFilters.length === 10) {";
+    const size_t curve_gains_at = ui.find(old_curve_gains);
+    if (curve_gains_at != std::string::npos) {
+        ui.replace(curve_gains_at, old_curve_gains.size(), new_curve_gains);
+    }
+    const std::string old_apply_copy = "if (curve.preset !== \"custom\") {\n\t\t\t\tcurve.gains[index] = next;\n\t\t\t\tvar i;\n\t\t\t\tfor (i = 0; i < curve.keys.length; i++) {\n\t\t\t\t\tApp.settings[curve.keys[i]] = curve.gains[i];\n\t\t\t\t}\n\t\t\t\tApp.settings.eqPreset = \"custom\";";
+    const std::string new_apply_copy =
+        "if (!UI.doomnetEqSlot(curve.preset)) {\n"
+        "\t\t\t\tcurve.gains[index] = next;\n"
+        "\t\t\t\tvar i;\n"
+        "\t\t\t\tfor (i = 0; i < curve.keys.length; i++) {\n"
+        "\t\t\t\t\tApp.settings[UI.doomnetEqBandKey(\"custom1\", curve.keys[i])] = curve.gains[i];\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tApp.settings.eqPreset = \"custom1\";";
+    const size_t apply_copy_at = ui.find(old_apply_copy);
+    if (apply_copy_at != std::string::npos) {
+        ui.replace(apply_copy_at, old_apply_copy.size(), new_apply_copy);
+    }
+    const std::string old_apply_one = "App.settings[curve.keys[index]] = next;";
+    const std::string new_apply_one = "App.settings[UI.doomnetEqBandKey(UI.doomnetEqSlot(curve.preset), curve.keys[index])] = next;";
+    const size_t apply_one_at = ui.find(old_apply_one);
+    if (apply_one_at != std::string::npos) {
+        ui.replace(apply_one_at, old_apply_one.size(), new_apply_one);
+    }
+    const std::string old_apply_writes = "var writes = [[\"eqPreset\", \"custom\"], [\"eqEnabled\", true]];";
+    const std::string new_apply_writes = "var writes = [[\"eqPreset\", \"custom1\"], [\"eqEnabled\", true]];";
+    const size_t apply_writes_at = ui.find(old_apply_writes);
+    if (apply_writes_at != std::string::npos) {
+        ui.replace(apply_writes_at, old_apply_writes.size(), new_apply_writes);
+    }
+    const std::string old_apply_push = "writes.push([curve.keys[band], App.settings[curve.keys[band]]]);";
+    const std::string new_apply_push = "writes.push([UI.doomnetEqBandKey(\"custom1\", curve.keys[band]), App.settings[UI.doomnetEqBandKey(\"custom1\", curve.keys[band])]]);";
+    const size_t apply_push_at = ui.find(old_apply_push);
+    if (apply_push_at != std::string::npos) {
+        ui.replace(apply_push_at, old_apply_push.size(), new_apply_push);
+    }
+    const std::string old_apply_commit = "UI.commitSetting(curve.keys[index], next, false);";
+    const std::string new_apply_commit = "UI.commitSetting(UI.doomnetEqBandKey(UI.doomnetEqSlot(curve.preset), curve.keys[index]), next, false);";
+    const size_t apply_commit_at = ui.find(old_apply_commit);
+    if (apply_commit_at != std::string::npos) {
+        ui.replace(apply_commit_at, old_apply_commit.size(), new_apply_commit);
+    }
+    const std::string old_eq_title = "title.textContent = \"Custom\";";
+    const std::string new_eq_title = "title.textContent = UI.doomnetEqCurve().name;";
+    const size_t eq_title_at = ui.find(old_eq_title);
+    if (eq_title_at != std::string::npos) {
+        ui.replace(eq_title_at, old_eq_title.size(), new_eq_title);
     } else {
         log_event(L"warn", L"inject", L"The player UI did not contain the cover paint tail, so the grids keep loading full-size covers instead of thumbnails.");
     }

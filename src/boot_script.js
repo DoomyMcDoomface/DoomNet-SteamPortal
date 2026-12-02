@@ -72,7 +72,7 @@
     // a copy without the skin config ran first. Returning there skips the player
     // and the skin, so Steam reopens with neither. Install the binding once, then
     // always apply the config that is on this copy.
-    var BOOTSTRAP_URL = "https://steamloopback.host/steam-music-player/bootstrap.js?v=20261201-version-1.30.0-custom-eq-slots";
+    var BOOTSTRAP_URL = "https://steamloopback.host/steam-music-player/bootstrap.js?v=20261201-version-1.30.1-custom-eq-slots";
     var doomnetBindingReady = window.Millennium && typeof window.Millennium.callServerMethod === "function" && typeof window.__doomnetCall === "function";
     if (!doomnetBindingReady) {
     var pending = {};
