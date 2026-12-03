@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.30.2-song-level\"";
+    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.30.3-fade-spike\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261202-version-1.30.2-song-level") == std::string::npos) {
+        if (text.find("20261202-version-1.30.3-fade-spike") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.2\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.3\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6981,6 +6981,42 @@ std::string patched_player_audio_engine_text() {
     const size_t assumed_at = engine.find(old_assumed);
     if (assumed_at != std::string::npos) {
         engine.replace(assumed_at, old_assumed.size(), new_assumed);
+    }
+
+    // Both songs share one level control during a crossfade. Jumping it to the
+    // next song's level made the song that was fading out suddenly louder.
+    // Move it smoothly over the fade-in instead.
+    const std::string old_write_ramp =
+        "\t\t\tif (options && options.ramp) {\n"
+        "\t\t\t\tnode.gain.setValueAtTime(node.gain.value, now);\n";
+    const std::string new_write_ramp =
+        "\t\t\tif (options && options.crossfadeSeconds > 0.05 && node.gain.value > 0.0001 && linear > 0.0001) {\n"
+        "\t\t\t\tvar fadeFrom = node.gain.value;\n"
+        "\t\t\t\tvar fadeCurve = new Float32Array(64);\n"
+        "\t\t\t\tvar fadeStep;\n"
+        "\t\t\t\tfor (fadeStep = 0; fadeStep < 64; fadeStep++) {\n"
+        "\t\t\t\t\tfadeCurve[fadeStep] = fadeFrom * Math.pow(linear / fadeFrom, fadeStep / 63);\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tnode.gain.setValueCurveAtTime(fadeCurve, now, options.crossfadeSeconds);\n"
+        "\t\t\t\treturn;\n"
+        "\t\t\t}\n"
+        "\t\t\tif (options && options.ramp) {\n"
+        "\t\t\t\tnode.gain.setValueAtTime(node.gain.value, now);\n";
+    const size_t write_ramp_at = engine.find(old_write_ramp);
+    if (write_ramp_at != std::string::npos) {
+        engine.replace(write_ramp_at, old_write_ramp.size(), new_write_ramp);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine still jumps the song level at the start of a crossfade.");
+    }
+    const std::string old_fade_apply =
+        "\t\tthis.applyNormalizationFor(nextTrackId, null, { ramp: true });\n"
+        "\t\tincomingGain.gain.cancelScheduledValues(now);\n";
+    const std::string new_fade_apply =
+        "\t\tthis.applyNormalizationFor(nextTrackId, null, { ramp: true, crossfadeSeconds: inFadeSeconds });\n"
+        "\t\tincomingGain.gain.cancelScheduledValues(now);\n";
+    const size_t fade_apply_at = engine.find(old_fade_apply);
+    if (fade_apply_at != std::string::npos) {
+        engine.replace(fade_apply_at, old_fade_apply.size(), new_fade_apply);
     }
 
     const std::string old_store =
