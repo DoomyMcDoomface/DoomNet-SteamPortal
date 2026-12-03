@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.30.5-normalize-off\"";
+    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.31.0-match-loudness\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261202-version-1.30.5-normalize-off") == std::string::npos) {
+        if (text.find("20261202-version-1.31.0-match-loudness") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.5\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.31.0\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6169,7 +6169,6 @@ std::string patched_player_ui_text() {
         "\t\t\t\tengine.duckStrength = asSettingNumber(App.settings.duckStrength, engine.duckStrength);\n";
     const std::string new_engine_norm =
         "\t\t\t\tengine.normalizeEnabled = settingFlag(App.settings.loudnessNormalizationEnabled, engine.normalizeEnabled);\n"
-        "\t\t\t\tengine.normalizeAudioEnabled = settingFlag(App.settings.normalizeAudioEnabled, true);\n"
         "\t\t\t\tengine.targetLufs = asSettingNumber(App.settings.targetLufs, engine.targetLufs);\n"
         "\t\t\t\tengine.duckEnabled = settingFlag(App.settings.gameDuckingEnabled, engine.duckEnabled);\n"
         "\t\t\t\tengine.duckStrength = asSettingNumber(App.settings.duckStrength, engine.duckStrength);\n"
@@ -6185,7 +6184,7 @@ std::string patched_player_ui_text() {
     if (engine_norm_at != std::string::npos) {
         ui.replace(engine_norm_at, old_engine_norm.size(), new_engine_norm);
     } else {
-        log_event(L"warn", L"inject", L"The player did not pass loudness settings to the engine, so Normalize Audio and the EQ utility cannot be heard.");
+        log_event(L"warn", L"inject", L"The player did not pass loudness settings to the engine, so Match Loudness and the EQ utility cannot be heard.");
     }
 
     const std::string old_duck_wanted = "\t\t\tvar wanted = !!(engine && engine.duckEnabled);\n";
@@ -6311,13 +6310,7 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\"Match Loudness\",\n"
         "\t\t\t\t\"Turning this off bypasses normalization and hides the target-loudness control.\"\n"
         "\t\t\t);\n"
-        "\t\t\tUI.appendFeatureBlock(\n"
-        "\t\t\t\tsection,\n"
-        "\t\t\t\t\"normalizeAudioEnabled\",\n"
-        "\t\t\t\t\"Normalize Audio\",\n"
-        "\t\t\t\t\"Keeps Every Song At The Same Level\"\n"
-        "\t\t\t);\n"
-        "\t\t\tif (settingFlag(App.settings.loudnessNormalizationEnabled, true) || settingFlag(App.settings.normalizeAudioEnabled, true)) {\n"
+        "\t\t\tif (settingFlag(App.settings.loudnessNormalizationEnabled, true)) {\n"
         "\t\t\t\tsection.appendChild(\n"
         "\t\t\t\t\tUI.settingsSliderRow(\"targetLufs\", \"Target Loudness\", {\n"
         "\t\t\t\t\t\tmin: -31,\n"
@@ -6478,7 +6471,7 @@ std::string patched_player_ui_text() {
     if (loudness_at != std::string::npos) {
         ui.replace(loudness_at, old_loudness.size(), new_loudness);
     } else {
-        log_event(L"warn", L"inject", L"The player did not draw the Loudness settings, so Normalize Audio and the EQ utility have nowhere to sit.");
+        log_event(L"warn", L"inject", L"The player did not draw the Loudness settings, so Match Loudness and the EQ utility have nowhere to sit.");
     }
     const std::string old_loudness_body = "\t\t\t\t\"Turning this off bypasses normalization and hides the target-loudness control.\",\n\t\t\t\tfunction (dependants) {\n";
     const size_t old_loudness_body_at = ui.find(old_loudness_body);
@@ -6808,7 +6801,6 @@ std::string patched_player_audio_engine_text() {
     const std::string old_norm_flag = "\t\tthis.normalizeEnabled = true;\n\t\tthis.targetLufs = DEFAULT_TARGET_LUFS;\n";
     const std::string new_norm_flag =
         "\t\tthis.normalizeEnabled = true;\n"
-        "\t\tthis.normalizeAudioEnabled = true;\n"
         "\t\tthis.normalizeLatchId = null;\n"
         "\t\tthis.normalizeLatchDb = null;\n"
         "\t\tthis.normalizeLatchTarget = null;\n"
@@ -6827,7 +6819,7 @@ std::string patched_player_audio_engine_text() {
     if (norm_flag_at != std::string::npos) {
         engine.replace(norm_flag_at, old_norm_flag.size(), new_norm_flag);
     } else {
-        log_event(L"warn", L"inject", L"The player engine did not start with Match Loudness on, so Normalize Audio cannot hold every song to one level.");
+        log_event(L"warn", L"inject", L"The player engine did not start with Match Loudness on, so Match Loudness cannot hold every song to one level.");
     }
 
     const std::string old_measure =
@@ -6895,9 +6887,9 @@ std::string patched_player_audio_engine_text() {
         "\t\tif (!entry || !isFinite(entry.lufs)) {\n"
         "\t\t\treturn null;\n"
         "\t\t}\n"
-        "\t\tvar boostCap = this.normalizeAudioEnabled ? 24 : MAX_NORMALIZE_BOOST_DB;\n"
+        "\t\tvar boostCap = this.normalizeEnabled ? 24 : MAX_NORMALIZE_BOOST_DB;\n"
         "\t\tvar desired = clamp(this.targetLufs - entry.lufs, -MAX_NORMALIZE_CUT_DB, boostCap);\n"
-        "\t\tif (!this.normalizeAudioEnabled && entry.peak > 0) {\n"
+        "\t\tif (!this.normalizeEnabled && entry.peak > 0) {\n"
         "\t\t\tvar headroomDb = TRUE_PEAK_CEILING_DB - 20 * Math.log10(entry.peak);\n"
         "\t\t\tif (desired > headroomDb) {\n"
         "\t\t\t\tdesired = headroomDb;\n"
@@ -6929,7 +6921,7 @@ std::string patched_player_audio_engine_text() {
         "\t\t}\n";
     const std::string new_gain =
         "\tAudioEngine.prototype.rememberNormalizeGain = function (trackId, gainDb) {\n"
-        "\t\tif (!this.normalizeAudioEnabled || trackId == null) {\n"
+        "\t\tif (!this.normalizeEnabled || trackId == null) {\n"
         "\t\t\treturn gainDb;\n"
         "\t\t}\n"
         "\t\tthis.normalizeLatchId = trackId;\n"
@@ -6939,13 +6931,13 @@ std::string patched_player_audio_engine_text() {
         "\t};\n"
         "\n"
         "\tAudioEngine.prototype.normalizeGainDb = function (trackId) {\n"
-        "\t\tif (!this.normalizeEnabled && !this.normalizeAudioEnabled) {\n"
+        "\t\tif (!this.normalizeEnabled) {\n"
         "\t\t\tthis.outputNormalizeGainDb = 0;\n"
         "\t\t\tthis.outputNormalizeKnown = false;\n"
         "\t\t\tthis.appliedTargetLufs = this.targetLufs;\n"
         "\t\t\treturn 0;\n"
         "\t\t}\n"
-        "\t\tif (this.normalizeAudioEnabled && this.normalizeLatchDb != null && this.normalizeLatchTarget === this.targetLufs && sameTrackId(this.normalizeLatchId, trackId)) {\n"
+        "\t\tif (this.normalizeEnabled && this.normalizeLatchDb != null && this.normalizeLatchTarget === this.targetLufs && sameTrackId(this.normalizeLatchId, trackId)) {\n"
         "\t\t\tthis.outputNormalizeGainDb = this.normalizeLatchDb;\n"
         "\t\t\tthis.outputNormalizeKnown = true;\n"
         "\t\t\tthis.appliedTargetLufs = this.targetLufs;\n"
@@ -6962,13 +6954,13 @@ std::string patched_player_audio_engine_text() {
     if (gain_at != std::string::npos) {
         engine.replace(gain_at, old_gain.size(), new_gain);
     } else {
-        log_event(L"warn", L"inject", L"The player engine changed how it picks a song's level, so Normalize Audio cannot keep that level for the whole song.");
+        log_event(L"warn", L"inject", L"The player engine changed how it picks a song's level, so Match Loudness cannot keep that level for the whole song.");
     }
 
     // A song that has no measurement yet must not inherit the previous song's
     // gain. Only carry a gain forward for the same song (a target change).
     const std::string old_carry = "\t\tif (this.outputNormalizeKnown) {\n\t\t\tif (this.appliedTargetLufs != null";
-    const std::string new_carry = "\t\tif (this.outputNormalizeKnown && (!this.normalizeAudioEnabled || sameTrackId(this.normalizeLatchId, trackId))) {\n\t\t\tif (this.appliedTargetLufs != null";
+    const std::string new_carry = "\t\tif (this.outputNormalizeKnown && (!this.normalizeEnabled || sameTrackId(this.normalizeLatchId, trackId))) {\n\t\t\tif (this.appliedTargetLufs != null";
     const size_t carry_at = engine.find(old_carry);
     if (carry_at != std::string::npos) {
         engine.replace(carry_at, old_carry.size(), new_carry);
@@ -6977,7 +6969,7 @@ std::string patched_player_audio_engine_text() {
     }
 
     const std::string old_assumed = "\t\treturn assumed;\n\t};\n\n\tAudioEngine.prototype.writeNormalizeGain";
-    const std::string new_assumed = "\t\tif (this.normalizeAudioEnabled) {\n\t\t\tthis.normalizeLatchId = null;\n\t\t\tthis.normalizeLatchDb = null;\n\t\t}\n\t\treturn assumed;\n\t};\n\n\tAudioEngine.prototype.writeNormalizeGain";
+    const std::string new_assumed = "\t\tif (this.normalizeEnabled) {\n\t\t\tthis.normalizeLatchId = null;\n\t\t\tthis.normalizeLatchDb = null;\n\t\t}\n\t\treturn assumed;\n\t};\n\n\tAudioEngine.prototype.writeNormalizeGain";
     const size_t assumed_at = engine.find(old_assumed);
     if (assumed_at != std::string::npos) {
         engine.replace(assumed_at, old_assumed.size(), new_assumed);
@@ -6990,7 +6982,7 @@ std::string patched_player_audio_engine_text() {
         "\t\t\tif (options && options.ramp) {\n"
         "\t\t\t\tnode.gain.setValueAtTime(node.gain.value, now);\n";
     const std::string new_write_ramp =
-        "\t\t\tif (this.normalizeAudioEnabled && options && options.crossfadeSeconds > 0.05 && node.gain.value > 0.0001 && linear > 0.0001) {\n"
+        "\t\t\tif (this.normalizeEnabled && options && options.crossfadeSeconds > 0.05 && node.gain.value > 0.0001 && linear > 0.0001) {\n"
         "\t\t\t\tvar fadeFrom = node.gain.value;\n"
         "\t\t\t\tvar fadeCurve = new Float32Array(64);\n"
         "\t\t\t\tvar fadeStep;\n"
@@ -7054,7 +7046,7 @@ std::string patched_player_audio_engine_text() {
     const std::string new_store =
         "\t\tthis.loudnessCache[String(trackId)] = entry;\n"
         "\t\tif (sameTrackId(this.currentTrackId(), trackId)) {\n"
-        "\t\t\tif (this.normalizeAudioEnabled && sameTrackId(this.normalizeLatchId, trackId) && this.normalizeLatchDb != null) {\n"
+        "\t\t\tif (this.normalizeEnabled && sameTrackId(this.normalizeLatchId, trackId) && this.normalizeLatchDb != null) {\n"
         "\t\t\t\treturn;\n"
         "\t\t\t}\n"
         "\t\t\tthis.applyNormalizationFor(trackId, null, { ramp: true });\n"
@@ -7072,7 +7064,7 @@ std::string patched_player_audio_engine_text() {
         "\t\treturn null;\n"
         "\t};\n";
     const std::string new_ensure =
-        "\t\tif (this.normalizeAudioEnabled && buffer) {\n"
+        "\t\tif (this.normalizeEnabled && buffer) {\n"
         "\t\t\ttry {\n"
         "\t\t\t\tvar preview = measureLoudness(buffer, 30);\n"
         "\t\t\t\tif (preview && isFinite(preview.lufs)) {\n"
@@ -7103,7 +7095,7 @@ std::string patched_player_audio_engine_text() {
             "\t\t\t\t/* the measurement still stands for this session */\n"
             "\t\t\t});\n"
             "\t\t};\n"
-            "\t\tif (this.normalizeAudioEnabled) {\n"
+            "\t\tif (this.normalizeEnabled) {\n"
             "\t\t\tsetTimeout(run, 400);\n"
             "\t\t} else {\n"
             "\t\t\tPromise.resolve().then(run);\n"

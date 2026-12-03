@@ -692,16 +692,6 @@ std::string patched_player_module(const std::string& module, std::string source)
             return source;
         }
         normalized.replace(keys_at, old_keys.size(), new_keys);
-        const std::string old_norm = "\tloudnessNormalizationEnabled = true,\n";
-        const std::string new_norm = "\tloudnessNormalizationEnabled = true,\n\tnormalizeAudioEnabled = true,\n";
-        const size_t norm_at = normalized.find(old_norm);
-        if (norm_at == std::string::npos) {
-            if (normalized.find("loudnessNormalizationEnabled") != std::string::npos) {
-                log_event(L"warn", L"lua", L"The player settings did not list Match Loudness in the usual place, so Normalize Audio cannot be saved.");
-            }
-        } else {
-            normalized.replace(norm_at, old_norm.size(), new_norm);
-        }
         const std::string old_duck = "\tgameDuckingEnabled = true,\n";
         const std::string new_duck =
             "\tgameDuckingEnabled = true,\n"
