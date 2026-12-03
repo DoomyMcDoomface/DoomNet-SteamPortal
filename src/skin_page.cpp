@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.30.4-target-recheck\"";
+    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.30.5-normalize-off\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261202-version-1.30.4-target-recheck") == std::string::npos) {
+        if (text.find("20261202-version-1.30.5-normalize-off") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.4\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.5\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6990,7 +6990,7 @@ std::string patched_player_audio_engine_text() {
         "\t\t\tif (options && options.ramp) {\n"
         "\t\t\t\tnode.gain.setValueAtTime(node.gain.value, now);\n";
     const std::string new_write_ramp =
-        "\t\t\tif (options && options.crossfadeSeconds > 0.05 && node.gain.value > 0.0001 && linear > 0.0001) {\n"
+        "\t\t\tif (this.normalizeAudioEnabled && options && options.crossfadeSeconds > 0.05 && node.gain.value > 0.0001 && linear > 0.0001) {\n"
         "\t\t\t\tvar fadeFrom = node.gain.value;\n"
         "\t\t\t\tvar fadeCurve = new Float32Array(64);\n"
         "\t\t\t\tvar fadeStep;\n"
