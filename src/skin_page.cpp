@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261201-version-1.30.1-custom-eq-slots\"";
+    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.30.2-song-level\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261201-version-1.30.1-custom-eq-slots") == std::string::npos) {
+        if (text.find("20261202-version-1.30.2-song-level") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.1\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.2\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6965,8 +6965,19 @@ std::string patched_player_audio_engine_text() {
         log_event(L"warn", L"inject", L"The player engine changed how it picks a song's level, so Normalize Audio cannot keep that level for the whole song.");
     }
 
+    // A song that has no measurement yet must not inherit the previous song's
+    // gain. Only carry a gain forward for the same song (a target change).
+    const std::string old_carry = "\t\tif (this.outputNormalizeKnown) {\n\t\t\tif (this.appliedTargetLufs != null";
+    const std::string new_carry = "\t\tif (this.outputNormalizeKnown && (!this.normalizeAudioEnabled || sameTrackId(this.normalizeLatchId, trackId))) {\n\t\t\tif (this.appliedTargetLufs != null";
+    const size_t carry_at = engine.find(old_carry);
+    if (carry_at != std::string::npos) {
+        engine.replace(carry_at, old_carry.size(), new_carry);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine still carries the last song's level into a song that is not measured yet.");
+    }
+
     const std::string old_assumed = "\t\treturn assumed;\n\t};\n\n\tAudioEngine.prototype.writeNormalizeGain";
-    const std::string new_assumed = "\t\treturn this.rememberNormalizeGain ? this.rememberNormalizeGain(trackId, assumed) : assumed;\n\t};\n\n\tAudioEngine.prototype.writeNormalizeGain";
+    const std::string new_assumed = "\t\tif (this.normalizeAudioEnabled) {\n\t\t\tthis.normalizeLatchId = null;\n\t\t\tthis.normalizeLatchDb = null;\n\t\t}\n\t\treturn assumed;\n\t};\n\n\tAudioEngine.prototype.writeNormalizeGain";
     const size_t assumed_at = engine.find(old_assumed);
     if (assumed_at != std::string::npos) {
         engine.replace(assumed_at, old_assumed.size(), new_assumed);
@@ -6981,7 +6992,7 @@ std::string patched_player_audio_engine_text() {
     const std::string new_store =
         "\t\tthis.loudnessCache[String(trackId)] = entry;\n"
         "\t\tif (sameTrackId(this.currentTrackId(), trackId)) {\n"
-        "\t\t\tif (this.normalizeAudioEnabled) {\n"
+        "\t\t\tif (this.normalizeAudioEnabled && sameTrackId(this.normalizeLatchId, trackId) && this.normalizeLatchDb != null) {\n"
         "\t\t\t\treturn;\n"
         "\t\t\t}\n"
         "\t\t\tthis.applyNormalizationFor(trackId, null, { ramp: true });\n"
