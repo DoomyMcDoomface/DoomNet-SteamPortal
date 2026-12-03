@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.30.3-fade-spike\"";
+    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.30.4-target-recheck\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261202-version-1.30.3-fade-spike") == std::string::npos) {
+        if (text.find("20261202-version-1.30.4-target-recheck") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.3\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.30.4\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -7007,6 +7007,32 @@ std::string patched_player_audio_engine_text() {
         engine.replace(write_ramp_at, old_write_ramp.size(), new_write_ramp);
     } else {
         log_event(L"warn", L"inject", L"The player engine still jumps the song level at the start of a crossfade.");
+    }
+    // Every song start asks again for its own measurement. The kept level only
+    // protects a song while it plays; it is never reused for the next start.
+    const std::string old_mix_apply =
+        "\tAudioEngine.prototype.applyOutputMix = function (trackId, targetNode, options) {\n";
+    const std::string new_mix_apply =
+        "\tAudioEngine.prototype.applyOutputMix = function (trackId, targetNode, options) {\n"
+        "\t\tthis.normalizeLatchId = null;\n"
+        "\t\tthis.normalizeLatchDb = null;\n";
+    const size_t mix_apply_at = engine.find(old_mix_apply);
+    if (mix_apply_at != std::string::npos) {
+        engine.replace(mix_apply_at, old_mix_apply.size(), new_mix_apply);
+    } else {
+        log_event(L"warn", L"inject", L"The player engine still reuses a song's kept level when that song starts again.");
+    }
+    const std::string old_fade_clear =
+        "\t\tthis.applyMixSettings(true);\n"
+        "\t\tthis.applyNormalizationFor(nextTrackId, null, { ramp: true";
+    const std::string new_fade_clear =
+        "\t\tthis.applyMixSettings(true);\n"
+        "\t\tthis.normalizeLatchId = null;\n"
+        "\t\tthis.normalizeLatchDb = null;\n"
+        "\t\tthis.applyNormalizationFor(nextTrackId, null, { ramp: true";
+    const size_t fade_clear_at = engine.find(old_fade_clear);
+    if (fade_clear_at != std::string::npos) {
+        engine.replace(fade_clear_at, old_fade_clear.size(), new_fade_clear);
     }
     const std::string old_fade_apply =
         "\t\tthis.applyNormalizationFor(nextTrackId, null, { ramp: true });\n"
