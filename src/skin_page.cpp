@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261204-version-1.31.1-lyrics\"";
+    const std::string new_rev = "var ASSET_REV = \"20261207-version-1.31.2-song-target\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261204-version-1.31.1-lyrics") == std::string::npos) {
+        if (text.find("20261207-version-1.31.2-song-target") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.31.1\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.31.2\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6864,19 +6864,30 @@ std::string patched_player_audio_engine_text() {
         "\n"
         "\t\tvar peak = 0;\n"
         "\t\tvar perChannelSteps = [];\n"
+        "\t\tvar randomStarts = null;\n"
+        "\t\tvar randomLength = 0;\n"
         "\t\tfor (var ch = 0; ch < channelCount; ch++) {\n"
         "\t\t\tvar channel = audioBuffer.getChannelData(ch);\n"
         "\t\t\tif (maxSeconds > 0) {\n"
         "\t\t\t\tvar wanted = Math.round(sampleRate * maxSeconds);\n"
         "\t\t\t\tif (channel.length > wanted) {\n"
-        "\t\t\t\t\tvar pieces = 6;\n"
+        "\t\t\t\t\tvar pieces = 10;\n"
         "\t\t\t\t\tvar pieceLength = Math.floor(wanted / pieces);\n"
         "\t\t\t\t\tvar spread = new Float32Array(pieceLength * pieces);\n"
-        "\t\t\t\t\tvar first = Math.floor(channel.length * 0.08);\n"
-        "\t\t\t\t\tvar last = Math.floor(channel.length * 0.92) - pieceLength;\n"
+        "\t\t\t\t\tvar first = Math.floor(channel.length * 0.15);\n"
+        "\t\t\t\t\tvar last = Math.floor(channel.length * 0.95) - pieceLength;\n"
+        "\t\t\t\t\tif (!randomStarts || randomStarts.length !== pieces || randomLength !== channel.length) {\n"
+        "\t\t\t\t\t\trandomLength = channel.length;\n"
+        "\t\t\t\t\t\trandomStarts = [];\n"
+        "\t\t\t\t\t\tvar pick;\n"
+        "\t\t\t\t\t\tfor (pick = 0; pick < pieces; pick++) {\n"
+        "\t\t\t\t\t\t\trandomStarts.push(first + Math.floor(Math.random() * Math.max(1, last - first)));\n"
+        "\t\t\t\t\t\t}\n"
+        "\t\t\t\t\t\trandomStarts.sort(function (a, b) { return a - b; });\n"
+        "\t\t\t\t\t}\n"
         "\t\t\t\t\tvar piece;\n"
         "\t\t\t\t\tfor (piece = 0; piece < pieces; piece++) {\n"
-        "\t\t\t\t\t\tvar from = first + Math.floor((last - first) * piece / (pieces - 1));\n"
+        "\t\t\t\t\t\tvar from = randomStarts[piece];\n"
         "\t\t\t\t\t\tspread.set(channel.subarray(from, from + pieceLength), piece * pieceLength);\n"
         "\t\t\t\t\t}\n"
         "\t\t\t\t\tchannel = spread;\n"
@@ -7071,7 +7082,12 @@ std::string patched_player_audio_engine_text() {
         "\t\tthis.loudnessCache[String(trackId)] = entry;\n"
         "\t\tif (sameTrackId(this.currentTrackId(), trackId)) {\n"
         "\t\t\tif (this.normalizeEnabled && sameTrackId(this.normalizeLatchId, trackId) && this.normalizeLatchDb != null) {\n"
-        "\t\t\t\treturn;\n"
+        "\t\t\t\tvar nextGain = this.measuredNormalizeGainDb(trackId);\n"
+        "\t\t\t\tif (nextGain == null || Math.abs(nextGain - this.normalizeLatchDb) < 0.05) {\n"
+        "\t\t\t\t\treturn;\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tthis.normalizeLatchId = null;\n"
+        "\t\t\t\tthis.normalizeLatchDb = null;\n"
         "\t\t\t}\n"
         "\t\t\tthis.applyNormalizationFor(trackId, null, { ramp: true });\n"
         "\t\t}\n"
