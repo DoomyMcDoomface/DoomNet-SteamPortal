@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261202-version-1.31.0-match-loudness\"";
+    const std::string new_rev = "var ASSET_REV = \"20261204-version-1.31.1-lyrics\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261202-version-1.31.0-match-loudness") == std::string::npos) {
+        if (text.find("20261204-version-1.31.1-lyrics") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.31.0\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.31.1\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -2409,7 +2409,7 @@ std::string patched_player_ui_text() {
         "\t\t\t}\n"
         "\t\t},\n"
         "\n"
-        "\t\tdoomnetArmLyricScroll: function () {\n"
+        "\t\tdoomnetArmLyricScroll: function (tries) {\n"
         "\t\t\tvar host = document.getElementById(\"doomnet-steamtunes-host\");\n"
         "\t\t\tvar box = host && host.querySelector(\".doomnet-lyrics\");\n"
         "\t\t\tvar body = host && host.querySelector(\".doomnet-lyrics-body\");\n"
@@ -2433,6 +2433,10 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\t}\n"
         "\t\t\t\t\tvar view = box.clientHeight;\n"
         "\t\t\t\t\tvar textH = body.scrollHeight;\n"
+        "\t\t\t\t\tif (view < 20 && (tries || 0) < 40) {\n"
+        "\t\t\t\t\t\tsetTimeout(function () { UI.doomnetArmLyricScroll((tries || 0) + 1); }, 100);\n"
+        "\t\t\t\t\t\treturn;\n"
+        "\t\t\t\t\t}\n"
         "\t\t\t\t\tvar pad = Math.max(28, view * 0.22);\n"
         "\t\t\t\t\tvar travel = textH - (view - pad * 2);\n"
         "\t\t\t\t\tif (travel <= 2) {\n"
@@ -2443,8 +2447,8 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\tvar end = pad - travel;\n"
         "\t\t\t\t\tvar holdStartMs = 4000;\n"
         "\t\t\t\t\tvar holdEndMs = 1500;\n"
-        "\t\t\t\t\tvar travelOutMs = Math.max(1200, Math.round((travel / 29) * 1000));\n"
-        "\t\t\t\t\tvar travelBackMs = Math.max(500, Math.round(travelOutMs / 2));\n"
+        "\t\t\t\t\tvar travelOutMs = Math.max(2400, Math.round((travel / 14.5) * 1000));\n"
+        "\t\t\t\t\tvar travelBackMs = travelOutMs;\n"
         "\t\t\t\t\tvar total = holdStartMs + travelOutMs + holdEndMs + travelBackMs;\n"
         "\t\t\t\t\tvar startHold = holdStartMs / total;\n"
         "\t\t\t\t\tvar atEnd = (holdStartMs + travelOutMs) / total;\n"
@@ -2459,6 +2463,12 @@ std::string patched_player_ui_text() {
         "\t\t\t\t\t\t{ transform: \"translateY(\" + end + \"px)\", offset: endHold },\n"
         "\t\t\t\t\t\t{ transform: \"translateY(\" + start + \"px)\", offset: 1 },\n"
         "\t\t\t\t\t], { duration: total, iterations: Infinity, easing: \"linear\" });\n"
+        "\t\t\t\t\tif (!UI._doomnetLyricClock) {\n"
+        "\t\t\t\t\t\tUI._doomnetLyricClock = Date.now();\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t\ttry {\n"
+        "\t\t\t\t\t\tbody._doomnetLyricAnim.currentTime = (Date.now() - UI._doomnetLyricClock) % total;\n"
+        "\t\t\t\t\t} catch (e) {}\n"
         "\t\t\t\t});\n"
         "\t\t\t});\n"
         "\t\t},\n"
@@ -2471,31 +2481,45 @@ std::string patched_player_ui_text() {
         "\t\t\tid = String(id);\n"
         "\t\t\tvar host = document.getElementById(\"doomnet-steamtunes-host\");\n"
         "\t\t\tvar body = host && host.querySelector(\".doomnet-lyrics-body\");\n"
+        "\t\t\tif (UI._doomnetLyricFor !== id) {\n"
+        "\t\t\t\tUI._doomnetLyricFor = id;\n"
+        "\t\t\t\tUI._doomnetLyricPayload = null;\n"
+        "\t\t\t\tUI._doomnetLyricLines = null;\n"
+        "\t\t\t\tUI._doomnetLyricSynced = false;\n"
+        "\t\t\t\tUI._doomnetLyricClock = 0;\n"
+        "\t\t\t\tif (body) {\n"
+        "\t\t\t\t\tif (body._doomnetLyricAnim) {\n"
+        "\t\t\t\t\t\ttry {\n"
+        "\t\t\t\t\t\t\tbody._doomnetLyricAnim.cancel();\n"
+        "\t\t\t\t\t\t} catch (e) {}\n"
+        "\t\t\t\t\t\tbody._doomnetLyricAnim = null;\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t\tbody.textContent = \"\";\n"
+        "\t\t\t\t\tbody.style.transform = \"\";\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tcallServer(\"get_track_lyrics\", [id]).then(function (payload) {\n"
+        "\t\t\t\t\tif (UI._doomnetLyricFor !== id) {\n"
+        "\t\t\t\t\t\treturn;\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t\tUI._doomnetLyricPayload = payload || { text: \"\" };\n"
+        "\t\t\t\t\tUI.doomnetShowLyrics(UI._doomnetLyricPayload);\n"
+        "\t\t\t\t}).catch(function () {\n"
+        "\t\t\t\t\tif (UI._doomnetLyricFor === id) {\n"
+        "\t\t\t\t\t\tUI._doomnetLyricFor = null;\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t});\n"
+        "\t\t\t\treturn;\n"
+        "\t\t\t}\n"
         "\t\t\tif (!body) {\n"
         "\t\t\t\treturn;\n"
         "\t\t\t}\n"
         "\t\t\tvar filled = body.childNodes.length > 0 || (body.textContent && body.textContent.length);\n"
-        "\t\t\tif (UI._doomnetLyricFor === id && filled) {\n"
+        "\t\t\tif (filled) {\n"
         "\t\t\t\treturn;\n"
         "\t\t\t}\n"
-        "\t\t\tif (UI._doomnetLyricFor === id && UI._doomnetLyricPayload) {\n"
+        "\t\t\tif (UI._doomnetLyricPayload) {\n"
         "\t\t\t\tUI.doomnetShowLyrics(UI._doomnetLyricPayload);\n"
-        "\t\t\t\treturn;\n"
         "\t\t\t}\n"
-        "\t\t\tif (UI._doomnetLyricFor === id) {\n"
-        "\t\t\t\treturn;\n"
-        "\t\t\t}\n"
-        "\t\t\tUI._doomnetLyricFor = id;\n"
-        "\t\t\tUI._doomnetLyricPayload = null;\n"
-        "\t\t\tUI._doomnetLyricLines = null;\n"
-        "\t\t\tUI._doomnetLyricSynced = false;\n"
-        "\t\t\tcallServer(\"get_track_lyrics\", [id]).then(function (payload) {\n"
-        "\t\t\t\tif (UI._doomnetLyricFor !== id) {\n"
-        "\t\t\t\t\treturn;\n"
-        "\t\t\t\t}\n"
-        "\t\t\t\tUI._doomnetLyricPayload = payload || { text: \"\" };\n"
-        "\t\t\t\tUI.doomnetShowLyrics(UI._doomnetLyricPayload);\n"
-        "\t\t\t}).catch(function () {});\n"
         "\t\t},\n"
         "\n"
         "\t\tdoomnetEnsureMeterLoop: function () {\n"
@@ -6520,7 +6544,7 @@ std::string patched_player_ui_text() {
         log_event(L"warn", L"inject", L"The player did not handle track changes in the usual place, so the song display cannot hear a new song.");
     }
     const std::string old_track_hook = "\t\t\tif (event.type === \"track-changed\") {\n\t\t\t\tvar liveId = event.trackId || (App.engine && App.engine.currentTrackId());\n";
-    const std::string new_track_hook = "\t\t\tif (event.type === \"track-changed\") {\n\t\t\t\ttry {\n\t\t\t\t\tEngine.doomnetAnnounceSong(event);\n\t\t\t\t} catch (announceError) {}\n\t\t\t\tvar liveId = event.trackId || (App.engine && App.engine.currentTrackId());\n";
+    const std::string new_track_hook = "\t\t\tif (event.type === \"track-changed\") {\n\t\t\t\ttry {\n\t\t\t\t\tEngine.doomnetAnnounceSong(event);\n\t\t\t\t} catch (announceError) {}\n\t\t\t\ttry {\n\t\t\t\t\tUI.doomnetSyncLyrics();\n\t\t\t\t} catch (lyricError) {}\n\t\t\t\tvar liveId = event.trackId || (App.engine && App.engine.currentTrackId());\n";
     const size_t track_hook_at = ui.find(old_track_hook);
     if (track_hook_at != std::string::npos) {
         ui.replace(track_hook_at, old_track_hook.size(), new_track_hook);
