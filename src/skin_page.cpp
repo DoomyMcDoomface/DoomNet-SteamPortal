@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261207-version-1.31.2-song-target\"";
+    const std::string new_rev = "var ASSET_REV = \"20261211-version-1.31.3-lyric-lines\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261207-version-1.31.2-song-target") == std::string::npos) {
+        if (text.find("20261211-version-1.31.3-lyric-lines") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.31.2\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.31.3\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -2368,6 +2368,37 @@ std::string patched_player_ui_text() {
         "\t\t\tUI._doomnetMeterFrame = requestAnimationFrame(UI.doomnetPaintMeters);\n"
         "\t\t},\n"
         "\n"
+        "\t\tdoomnetNeatLyricRow: function (row) {\n"
+        "\t\t\tvar text = String(row).replace(/\\s+/g, \" \").replace(/([a-z0-9])([.!?])([A-Z])/g, \"$1$2 $3\").replace(/^\\s+|\\s+$/g, \"\");\n"
+        "\t\t\tif (text.length <= 110) {\n"
+        "\t\t\t\treturn [row];\n"
+        "\t\t\t}\n"
+        "\t\t\tvar words = text.split(\" \");\n"
+        "\t\t\tvar lines = [];\n"
+        "\t\t\tvar cur = [];\n"
+        "\t\t\tvar w;\n"
+        "\t\t\tfor (w = 0; w < words.length; w++) {\n"
+        "\t\t\t\tvar word = words[w];\n"
+        "\t\t\t\tvar prev = cur.length ? cur[cur.length - 1] : \"\";\n"
+        "\t\t\t\tvar sentenceEnd = /[.!?]$/.test(prev);\n"
+        "\t\t\t\tvar capital = /^[A-Z]/.test(word);\n"
+        "\t\t\t\tvar pronoun = /^I(['\\u2019].*)?$/.test(word);\n"
+        "\t\t\t\tif (cur.length >= 3 && capital && (!pronoun || sentenceEnd || cur.length >= 7)) {\n"
+        "\t\t\t\t\tlines.push(cur.join(\" \"));\n"
+        "\t\t\t\t\tcur = [];\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tcur.push(word);\n"
+        "\t\t\t}\n"
+        "\t\t\tif (cur.length) {\n"
+        "\t\t\t\tif (lines.length && cur.length < 3) {\n"
+        "\t\t\t\t\tlines[lines.length - 1] += \" \" + cur.join(\" \");\n"
+        "\t\t\t\t} else {\n"
+        "\t\t\t\t\tlines.push(cur.join(\" \"));\n"
+        "\t\t\t\t}\n"
+        "\t\t\t}\n"
+        "\t\t\treturn lines.length > 1 ? lines : [row];\n"
+        "\t\t},\n"
+        "\n"
         "\t\tdoomnetShowLyrics: function (payload) {\n"
         "\t\t\tvar host = document.getElementById(\"doomnet-steamtunes-host\");\n"
         "\t\t\tvar body = host && host.querySelector(\".doomnet-lyrics-body\");\n"
@@ -2391,7 +2422,11 @@ std::string patched_player_ui_text() {
         "\t\t\t\tif (mark) {\n"
         "\t\t\t\t\tsynced.push({ t: Number(mark[1]) * 60 + Number(mark[2]), text: mark[3] });\n"
         "\t\t\t\t} else if (row && !/^\\[[A-Za-z]+:/.test(row)) {\n"
-        "\t\t\t\t\tplain.push(row);\n"
+        "\t\t\t\t\tvar neat = UI.doomnetNeatLyricRow(row);\n"
+        "\t\t\t\t\tvar part;\n"
+        "\t\t\t\t\tfor (part = 0; part < neat.length; part++) {\n"
+        "\t\t\t\t\t\tplain.push(neat[part]);\n"
+        "\t\t\t\t\t}\n"
         "\t\t\t\t}\n"
         "\t\t\t}\n"
         "\t\t\tbody.textContent = \"\";\n"
