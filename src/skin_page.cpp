@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261211-version-1.31.3-lyric-lines\"";
+    const std::string new_rev = "var ASSET_REV = \"20261211-version-1.32.0-quiet-lift\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261211-version-1.31.3-lyric-lines") == std::string::npos) {
+        if (text.find("20261211-version-1.32.0-quiet-lift") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.31.3\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.32.0\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -6959,6 +6959,9 @@ std::string patched_player_audio_engine_text() {
         "\t\t}\n"
         "\t\tvar boostCap = this.normalizeEnabled ? 24 : MAX_NORMALIZE_BOOST_DB;\n"
         "\t\tvar desired = clamp(this.targetLufs - entry.lufs, -MAX_NORMALIZE_CUT_DB, boostCap);\n"
+        "\t\tif (this.normalizeEnabled && desired > 0) {\n"
+        "\t\t\tdesired += Math.min(3, desired * 0.25);\n"
+        "\t\t}\n"
         "\t\tif (!this.normalizeEnabled && entry.peak > 0) {\n"
         "\t\t\tvar headroomDb = TRUE_PEAK_CEILING_DB - 20 * Math.log10(entry.peak);\n"
         "\t\t\tif (desired > headroomDb) {\n"
