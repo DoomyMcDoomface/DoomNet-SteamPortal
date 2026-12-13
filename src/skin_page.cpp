@@ -886,10 +886,10 @@ std::string patched_player_bootstrap_text() {
         return {};
     }
     const std::string old_rev = "var ASSET_REV = \"20261027-version-1.15.0\"";
-    const std::string new_rev = "var ASSET_REV = \"20261211-version-1.32.0-quiet-lift\"";
+    const std::string new_rev = "var ASSET_REV = \"20261213-version-1.32.1-overlay-volume\"";
     const size_t at = text.find(old_rev);
     if (at == std::string::npos) {
-        if (text.find("20261211-version-1.32.0-quiet-lift") == std::string::npos) {
+        if (text.find("20261213-version-1.32.1-overlay-volume") == std::string::npos) {
             log_event(L"warn", L"inject", L"The player loader still uses version 1.15.0, so Steam can keep showing the old page.");
         }
     } else {
@@ -913,7 +913,7 @@ std::string patched_player_ui_text() {
     }
     ui.swap(normalized);
     const std::string old_plugin_version = "var PLUGIN_VERSION = \"1.15.0\"";
-    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.32.0\"";
+    const std::string new_plugin_version = "var PLUGIN_VERSION = \"1.32.1\"";
     for (size_t at = 0; (at = ui.find(old_plugin_version, at)) != std::string::npos; at += new_plugin_version.size()) {
         ui.replace(at, old_plugin_version.size(), new_plugin_version);
     }
@@ -4902,6 +4902,34 @@ std::string patched_player_ui_text() {
         ui.replace(prev_at, old_prev.size(), new_prev);
     } else {
         log_event(L"warn", L"inject", L"The player UI did not contain the Previous command, so that button still skips to the previous song after five seconds.");
+    }
+    const std::string old_overlay_volume =
+        "\t\t\t} else {\n"
+        "\t\t\t\tUI.updatePlaybackProgress();\n"
+        "\t\t\t\tEngine.updateMediaSessionMetadata();\n"
+        "\t\t\t}\n"
+        "\t\t\tif (trackChanged || queueChanged) {\n";
+    const std::string new_overlay_volume =
+        "\t\t\t} else {\n"
+        "\t\t\t\tUI.updatePlaybackProgress();\n"
+        "\t\t\t\tvar volSliders = document.querySelectorAll(\".smp-volume\");\n"
+        "\t\t\t\tif (volSliders.length && typeof state.volume === \"number\" && Math.abs((Number(prev.volume) || 0) - state.volume) > 0.001) {\n"
+        "\t\t\t\t\tvar volShown = String(Math.round(state.volume * 1500));\n"
+        "\t\t\t\t\tvar volIndex;\n"
+        "\t\t\t\t\tfor (volIndex = 0; volIndex < volSliders.length; volIndex++) {\n"
+        "\t\t\t\t\t\tif (document.activeElement !== volSliders[volIndex]) {\n"
+        "\t\t\t\t\t\t\tvolSliders[volIndex].value = volShown;\n"
+        "\t\t\t\t\t\t}\n"
+        "\t\t\t\t\t}\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tEngine.updateMediaSessionMetadata();\n"
+        "\t\t\t}\n"
+        "\t\t\tif (trackChanged || queueChanged) {\n";
+    const size_t overlay_volume_at = ui.find(old_overlay_volume);
+    if (overlay_volume_at != std::string::npos) {
+        ui.replace(overlay_volume_at, old_overlay_volume.size(), new_overlay_volume);
+    } else {
+        log_event(L"warn", L"inject", L"The mini player did not refresh its bar the usual way, so its volume slider stays where it was.");
     }
     const std::string old_volume =
         "\t\t\t\tcase \"volume\":\n"
