@@ -1114,7 +1114,7 @@ void test_instance() {
 void test_skin_page() {
     const std::wstring repo = L"D:\\Documents\\Repos\\SteamSkin\\skin.json";
     doomnet::SkinPreamble loaded = doomnet::load_skin_preamble(repo, false);
-    check(loaded.ok && loaded.patches == 28, "Steam-Skin skin.json did not prepare 28 patches");
+    check(loaded.ok && loaded.patches == 33, "Steam-Skin skin.json did not prepare 33 patches");
     check(loaded.javascript.find("music-player-inject.js") == std::string::npos, "music-player-inject.js was prepared for the page");
     check(loaded.javascript.find("friends.custom") == std::string::npos, "UseDefaultPatches added a friends stylesheet");
     check(loaded.javascript.find("https://steamloopback.host/doomnet-skin/libraryroot.custom.css") != std::string::npos, "library stylesheet URL is missing");
@@ -1130,6 +1130,8 @@ void test_skin_page() {
     const std::string store_tags = doomnet::skin_tags_for_document("https://store.steampowered.com/");
     check(store_tags.find("steam-store-chrome-bg") != std::string::npos, "the store document did not inline the store chrome colors");
     check(doomnet::skin_style_script("https://store.steampowered.com/").find("steam-store-chrome-bg") != std::string::npos, "the store style script is missing the chrome colors");
+    check(doomnet::skin_style_script("https://store.steampowered.com/").find("store-menu-v7") != std::string::npos, "the store style script is missing the current store menu");
+    check(doomnet::skin_style_script("https://store.steampowered.com/").find("doomnetLiftSkin") != std::string::npos, "the store style script does not keep the skin after Steam's own sheets");
     check(store_tags.find("<style") != std::string::npos, "the store colors were not inlined into the document");
     check(store_tags.find("libraryroot.custom.css") == std::string::npos, "the store document got the library sheet");
     check(store_tags.find("music-player-inject.js") == std::string::npos, "the store document got music-player-inject.js");

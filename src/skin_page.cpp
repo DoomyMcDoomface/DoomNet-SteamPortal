@@ -7659,6 +7659,9 @@ std::string skin_style_script(const std::string& url) {
     if (!any) {
         return {};
     }
+    // Steam adds its own sheets after the page loads. A later sheet with the
+    // same importance wins, so the skin has to stay at the end of the document.
+    js += "function doomnetLiftSkin(){var parent=document.documentElement;if(!parent)return;var nodes=document.querySelectorAll('style[id^=\"doomnet-css-\"]');if(!nodes.length)return;var tail=parent.lastElementChild;var placed=true;for(var i=nodes.length-1;i>=0;i--){if(nodes[i]!==tail){placed=false;break;}tail=tail.previousElementSibling;}if(placed)return;for(var n=0;n<nodes.length;n++)parent.appendChild(nodes[n]);}doomnetLiftSkin();setInterval(doomnetLiftSkin,1000);";
     js += "})()";
     return js;
 }
