@@ -670,7 +670,9 @@ SkinPreamble load_skin_preamble(const std::wstring& skin_json, bool player) {
         skin_folder.resize(folder_slash);
     }
     std::vector<SkinTag> tags;
+    const std::string skin_version = root.key_string("version");
     const std::string base = "https://steamloopback.host/doomnet-skin/";
+    const std::string rev = skin_version.empty() ? std::string() : ("?v=" + skin_version);
     std::string javascript = std::string("window.__doomnetConfig={\"player\":") + (player ? "true" : "false") + ",\"skin\":true,\"patches\":[";
     bool first = true;
     int skipped_player = 0;
@@ -710,14 +712,14 @@ SkinPreamble load_skin_preamble(const std::wstring& skin_json, bool player) {
         SkinTag tag;
         tag.match = match;
         if (!css.empty()) {
-            tag.css_url = base + css;
+            tag.css_url = base + css + rev;
             tag.css_body = inline_local_imports(read_skin_text(skin_folder, css), skin_folder, 0);
             if (recolor_skin) {
                 tag.css_body = recolor_skin_css(std::move(tag.css_body), skin_accent, skin_accent_dark);
             }
         }
         if (!js.empty()) {
-            tag.js_url = base + js;
+            tag.js_url = base + js + rev;
         }
         tags.push_back(std::move(tag));
         if (!first) {
@@ -726,10 +728,10 @@ SkinPreamble load_skin_preamble(const std::wstring& skin_json, bool player) {
         first = false;
         javascript += "{\"match\":" + json_quote(match);
         if (!css.empty()) {
-            javascript += ",\"css\":" + json_quote(base + css);
+            javascript += ",\"css\":" + json_quote(base + css + rev);
         }
         if (!js.empty()) {
-            javascript += ",\"js\":" + json_quote(base + js);
+            javascript += ",\"js\":" + json_quote(base + js + rev);
         }
         javascript += "}";
         ++result.patches;

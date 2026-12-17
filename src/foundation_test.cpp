@@ -1132,6 +1132,7 @@ void test_skin_page() {
     check(doomnet::skin_style_script("https://store.steampowered.com/").find("steam-store-chrome-bg") != std::string::npos, "the store style script is missing the chrome colors");
     check(doomnet::skin_style_script("https://store.steampowered.com/").find("store-menu-v7") != std::string::npos, "the store style script is missing the current store menu");
     check(doomnet::skin_style_script("https://store.steampowered.com/").find("doomnetLiftSkin") != std::string::npos, "the store style script does not keep the skin after Steam's own sheets");
+    check(doomnet::skin_style_script("https://store.steampowered.com/").find("chunk~bcf59b1f6b.css") != std::string::npos, "the store style script is missing the recolor of the current store sheets");
     check(store_tags.find("<style") != std::string::npos, "the store colors were not inlined into the document");
     check(store_tags.find("libraryroot.custom.css") == std::string::npos, "the store document got the library sheet");
     check(store_tags.find("music-player-inject.js") == std::string::npos, "the store document got music-player-inject.js");
